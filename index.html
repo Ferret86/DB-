@@ -1,0 +1,1240 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Stellwerk Neudorf</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE  occasion: ernsthaftes Simulationsspiel, ruhig und technisch
+   IDEA   ein ESTW-Bedienplatz (Lupenbild) eines deutschen Fahrdienstleiters
+   PICTURE das Gleisbild des Bahnhofs Neudorf, live mit Fahrstraßen, Belegung und Zugnummern
+   COLOUR Nachtschwarzes Pult, Gleise grau, Fahrstraße grün, Belegung rot, Störung magenta, Hinweis gelb
+   TYPE   Barlow Condensed (Beschriftung wie DB-Schilder) + Barlow
+   LAYOUT Laptop: Gleisbild links breit, rechts Zugmeldungen/Fahrplan/Meldungen; Handy: Gleisbild scrollbar oben, Panels darunter */
+:root{color-scheme:dark;--bg:#0b1014;--panel:#121a20;--panel2:#18222a;--line:#26343f;--ink:#dde5ea;--mute:#8d9ba7;--green:#3ddc68;--red:#ff4b3a;--yellow:#ffd23f;--magenta:#e157ff;--blue:#5cb2ff;--white:#f4f7f9}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Barlow,system-ui,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit}
+.app{display:grid;grid-template-rows:auto minmax(0,1fr);height:100%}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:8px max(16px,env(safe-area-inset-right,0px)) 8px max(16px,env(safe-area-inset-left,0px));background:#0f161b;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:baseline;gap:10px}
+.brand h1{margin:0;font:700 22px/1.05 "Barlow Condensed",Barlow,sans-serif;letter-spacing:-.01em}
+.brand span{color:var(--mute);font-size:13px}
+.clock{font:700 26px/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;color:var(--white);background:#05080a;border:1px solid var(--line);padding:4px 10px;border-radius:4px}
+.speed{display:flex;gap:4px}
+.btn{background:var(--panel2);border:1px solid #33434f;border-radius:4px;padding:6px 10px;cursor:pointer;min-height:34px;white-space:nowrap}
+.btn:hover{border-color:#5b7080;background:#1d2a33}
+.btn:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.btn.on{background:#24435a;border-color:var(--blue)}
+.btn.go{border-color:#2d7a45;background:#163322}
+.btn.warn{border-color:#8a6b10;background:#2e2609}
+.btn.danger{border-color:#8f2a22;background:#33130f}
+.btn[disabled]{opacity:.4;cursor:not-allowed}
+.kpis{display:flex;flex-wrap:wrap;gap:6px 16px;margin-left:auto;font-size:13px;color:var(--mute)}
+.kpis b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.desk{display:grid;grid-template-columns:minmax(0,1fr) 370px;min-height:0}
+.lupe{display:flex;flex-direction:column;min-height:0;overflow:auto;background:#04070a}
+.cvwrap{overflow-x:auto;overflow-y:hidden;flex:none}
+canvas{display:block;touch-action:manipulation;cursor:pointer}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;padding:6px 16px;color:var(--mute);font-size:12.5px;border-top:1px solid #141d23}
+.legend i{display:inline-block;width:18px;height:4px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.bedien{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:12px;padding:12px 16px 16px;border-top:1px solid var(--line);background:var(--panel);flex:1 0 auto}
+.selbox h2{margin:0 0 2px;font:700 19px/1.1 "Barlow Condensed",sans-serif}
+.selbox .sub{color:var(--mute);margin-bottom:8px}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:2px 12px;font-size:13.5px}
+.kv dt{color:var(--mute)}
+.kv dd{margin:0}
+.cmd label{display:block;color:var(--mute);font-size:12.5px;margin-bottom:4px}
+.cmd input{width:100%;font:600 16px "Barlow Condensed",monospace;background:#05080a;color:var(--white);border:1px solid #33434f;border-radius:4px;padding:8px 10px;text-transform:uppercase}
+.cmd p{margin:6px 0 0;color:var(--mute);font-size:12.5px}
+.side{display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--line);background:var(--panel)}
+.side section{border-bottom:1px solid var(--line);padding:10px 14px}
+.side h3{margin:0 0 6px;font:700 16px/1.2 "Barlow Condensed",sans-serif;display:flex;justify-content:space-between;gap:8px}
+.side h3 small{font:500 12.5px Barlow,sans-serif;color:var(--mute)}
+#zm .state{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.offer{background:#2a2307;border:1px solid #7a6210;border-radius:6px;padding:8px 10px;margin:6px 0}
+.offer p{margin:0 0 6px}
+.fp{flex:1 1 auto;min-height:140px;overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+th{text-align:left;color:var(--mute);font-weight:500;padding:3px 4px;position:sticky;top:0;background:var(--panel)}
+td{padding:3px 4px;border-top:1px solid #1b262e;white-space:nowrap}
+tr.past td{opacity:.45}
+tr.live td:first-child{box-shadow:inset 3px 0 0 var(--yellow)}
+.zn{font-weight:600}
+.fv{color:#ffffff}.nv{color:#ffd23f}.gv{color:#7cc4ff}
+.late1{color:var(--green)}.late2{color:var(--yellow)}.late3{color:var(--red)}
+.log{flex:0 0 auto;max-height:34%;overflow:auto}
+.msg{padding:5px 0;border-top:1px solid #1b262e;font-size:13px}
+.msg time{color:var(--mute);font-variant-numeric:tabular-nums;margin-right:6px}
+.msg b{font-weight:600}
+.msg.warn b{color:var(--yellow)}.msg.err b{color:var(--red)}.msg.ok b{color:var(--green)}.msg.tf b{color:var(--blue)}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:16px;z-index:10}
+.card{background:var(--panel);border:1px solid #3a4b57;border-radius:8px;max-width:640px;width:100%;max-height:90vh;overflow:auto;padding:20px 22px}
+.card h2{margin:0 0 8px;font:700 28px/1.05 "Barlow Condensed",sans-serif}
+.card p,.card li{font-size:15px}
+.card ul{padding-left:20px}
+.card .acts{justify-content:flex-end;margin-top:14px}
+.chk{background:#0b1115;border:1px solid var(--line);border-radius:6px;padding:8px 10px;margin:8px 0;font-size:13.5px}
+.chk div{padding:2px 0}
+.bad{color:var(--red)}.good{color:var(--green)}.hint{color:var(--yellow)}
+.befehl{font-family:"Barlow Condensed",sans-serif;font-size:16px;background:#f3f0e4;color:#1d1d1d;padding:10px 12px;border-radius:4px;border-left:6px solid #c9301f}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:8px;margin:10px 0}
+.sum div{background:#0b1115;border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+.sum b{display:block;font:700 26px/1.1 "Barlow Condensed",sans-serif}
+@media(max-width:1050px){
+ body{overflow:auto}
+ .app{height:auto}
+ .desk{grid-template-columns:minmax(0,1fr)}
+ .side{border-left:0;border-top:1px solid var(--line)}
+ .fp{max-height:420px}
+ .log{max-height:320px}
+ .kpis{margin-left:0}
+}
+@media(max-width:640px){
+ .bedien{grid-template-columns:minmax(0,1fr)}
+ .brand span{display:none}
+}
+</style>
+</head>
+<body>
+<div class="app">
+ <header class="top">
+  <div class="brand"><h1>ESTW Neudorf (Nd)</h1><span>Fahrdienstleiter-Arbeitsplatz</span></div>
+  <div class="clock" id="clock">06:00:00</div>
+  <div class="speed" id="speed">
+   <button class="btn" data-sp="0" title="Pause (Leertaste)">⏸</button>
+   <button class="btn on" data-sp="1">1×</button>
+   <button class="btn" data-sp="2">2×</button>
+   <button class="btn" data-sp="4">4×</button>
+   <button class="btn" data-sp="8">8×</button>
+  </div>
+  <div class="kpis" id="kpis"></div>
+  <button class="btn" id="helpBtn">Dienstanweisung</button>
+ </header>
+ <main class="desk">
+  <section class="lupe">
+   <div class="cvwrap" id="cvwrap"><canvas id="cv" aria-label="Gleisbild Bahnhof Neudorf"></canvas></div>
+   <div class="legend">
+    <span><i style="background:#8b98a3"></i>frei</span>
+    <span><i style="background:#3ddc68"></i>Zugstraße eingestellt</span>
+    <span><i style="background:#ff4b3a"></i>besetzt</span>
+    <span><i style="background:#e157ff"></i>gestört</span>
+    <span>Signal: <b style="color:#ff4b3a">●</b> Hp 0 · <b style="color:#3ddc68">●</b> Ks 1 · <b style="color:#ffd23f">●</b> Ks 2 · <b style="color:#fff">▲</b> Zs 1</span>
+   </div>
+   <div class="bedien">
+    <div class="selbox" id="selbox"></div>
+    <form class="cmd" id="cmdForm" autocomplete="off">
+     <label for="cmd">Eingabe (Start → Ziel)</label>
+     <input id="cmd" placeholder="z. B. A N3" spellcheck="false">
+     <p>Fahrstraße: Startsignal, dann Zielsignal anklicken – oder eintippen. Weitere Kommandos: <b>FRT N3</b> (auflösen), <b>ERS N3</b> (Zs 1), <b>WU W5</b> (Weiche umstellen), <b>SP W5</b> (sperren). Esc bricht ab.</p>
+    </form>
+   </div>
+  </section>
+  <aside class="side">
+   <section id="zm"></section>
+   <section class="fp"><h3>Fahrplan Nd <small id="fpInfo"></small></h3><table><thead><tr><th>Zug</th><th>von → nach</th><th>Gl</th><th>an</th><th>ab</th><th>+</th><th>Status</th></tr></thead><tbody id="fpBody"></tbody></table></section>
+   <section class="log"><h3>Meldungen · Zugfunk · Fernsprecher</h3><div id="logBox"></div></section>
+  </aside>
+ </main>
+</div>
+<div class="modal" id="modal" hidden><div class="card" id="modalCard"></div></div>
+
+<script>
+{
+'use strict';
+/* ================================================================
+   Hilfsfunktionen
+   ================================================================ */
+const KMH = v => v / 3.6;
+const pad = n => String(n).padStart(2, '0');
+const hhmm = t => { t = Math.floor(t); return pad(Math.floor(t / 3600) % 24) + ':' + pad(Math.floor(t / 60) % 60); };
+const hhmmss = t => hhmm(t) + ':' + pad(Math.floor(t) % 60);
+const rnd = (a, b) => a + Math.random() * (b - a);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $ = id => document.getElementById(id);
+
+/* ================================================================
+   Topologie Bahnhof Neudorf
+   Rechtsfahrbetrieb: Gleis oben (y 220) = Richtung Altstadt (West),
+   Gleis unten (y 290) = Richtung Bergheim (Ost). Eingleisige Nebenbahn
+   nach Seestadt zweigt im Osten von Gleis 1 ab.
+   ================================================================ */
+const nodes = {}, edges = {}, sw = {}, sig = {}, sigAt = {};
+const NLABEL = {T1w:'Gl 1',T2w:'Gl 2',T3w:'Gl 3',T4w:'Gl 4',T5w:'Gl 5',T1e:'Gl 1',T2e:'Gl 2',T3e:'Gl 3',T4e:'Gl 4',T5e:'Gl 5',WA:'A',FF:'F',GG:'G'};
+function N(id, x, y, type = 'joint', o = {}) { nodes[id] = { id, x, y, type, edges: [], ...o }; }
+function E(id, a, b, o = {}) {
+  const pts = [[nodes[a].x, nodes[a].y], ...(o.via || []), [nodes[b].x, nodes[b].y]];
+  let L = 0; for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i-1][0], pts[i][1] - pts[i-1][1]);
+  edges[id] = { id, a, b, pts, drawLen: L, len: o.len || Math.round(L), vbase: KMH(o.v || 160),
+    name: o.name || ((NLABEL[a] || a) + '–' + (NLABEL[b] || b)), track: o.track || 0, hasPlatform: !!o.platform,
+    line: !!o.line, occ: [], lock: null, fault: null, azUntil: 0 };
+  nodes[a].edges.push(id); nodes[b].edges.push(id);
+}
+function SW(id, tip, straight, div) { nodes[id].type = 'switch'; sw[id] = { id, tip, straight, div, pos: 'straight', moving: 0, fault: false, cranked: null, blocked: false, crankAt: 0 }; }
+function SIG(id, edge, node, o = {}) {
+  sig[id] = { id, edge, node, auto: !!o.auto, label: o.label || id, desc: o.desc || '', prot: o.prot || null, nextMain: o.nextMain || null, zs1Until: 0, fault: false, zs1Fault: false };
+  sigAt[edge + '|' + node] = sig[id];
+}
+// --- West
+N('WinE', 0, 290, 'end', { name: 'Altstadt' });
+N('WinB', 70, 290); N('WA', 140, 290); N('W1', 190, 290);
+N('WoutE', 0, 220, 'end', { name: 'Altstadt', exit: true });
+N('WoutB', 70, 220); N('W2', 250, 220); N('W3', 310, 220); N('W4', 370, 290);
+N('W5', 400, 220); N('W6', 430, 290); N('W7', 490, 360);
+N('T1w', 560, 150); N('T2w', 560, 220); N('T3w', 560, 290); N('T4w', 560, 360); N('T5w', 600, 430);
+// --- Ost
+N('T1e', 1040, 150); N('T2e', 1040, 220); N('T3e', 1040, 290); N('T4e', 1040, 360); N('T5e', 1000, 430);
+N('E8', 1100, 150); N('E5', 1170, 220); N('E4', 1230, 220); N('E6', 1230, 290); N('E7', 1170, 360);
+N('E3', 1290, 290); N('E2', 1350, 290); N('E1', 1410, 220);
+N('FF', 1460, 220); N('EinB', 1530, 220); N('EinE', 1600, 220, 'end', { name: 'Bergheim' });
+N('EoutB', 1530, 290); N('EoutE', 1600, 290, 'end', { name: 'Bergheim', exit: true });
+N('GG', 1200, 150); N('SE', 1600, 70, 'end', { name: 'Seestadt', exit: true });
+
+E('lWin2', 'WinE', 'WinB', { len: 2400, line: true, name: 'Strecke Altstadt → Nd (Blockabschnitt 1)' });
+E('lWin1', 'WinB', 'WA', { len: 1400, line: true, name: 'Strecke Altstadt → Nd (Blockabschnitt 2)' });
+E('wA1', 'WA', 'W1');
+E('w12', 'W1', 'W2'); E('w14', 'W1', 'W4');
+E('lWout1', 'WoutB', 'W2', { len: 1600, line: true, name: 'Strecke Nd → Altstadt (Blockabschnitt 1)' });
+E('lWout2', 'WoutE', 'WoutB', { len: 2400, line: true, name: 'Strecke Nd → Altstadt (Blockabschnitt 2)' });
+E('w23', 'W2', 'W3'); E('w34', 'W3', 'W4'); E('w35', 'W3', 'W5'); E('w46', 'W4', 'W6');
+E('w5_1', 'W5', 'T1w', { via: [[470, 150]] }); E('w5_2', 'W5', 'T2w');
+E('w6_3', 'W6', 'T3w'); E('w67', 'W6', 'W7');
+E('w7_4', 'W7', 'T4w'); E('w7_5', 'W7', 'T5w', { via: [[560, 430]] });
+for (const k of [1, 2, 3, 4]) E('G' + k, 'T' + k + 'w', 'T' + k + 'e', { track: k, platform: true, name: 'Gleis ' + k });
+E('G5', 'T5w', 'T5e', { track: 5, name: 'Gleis 5 (Überholgleis, kein Bahnsteig)' });
+E('e8_1', 'T1e', 'E8'); E('e8G', 'E8', 'GG', { v: 80 });
+E('lS', 'GG', 'SE', { via: [[1280, 70]], len: 4500, line: true, v: 80, name: 'Strecke Nd – Seestadt (eingleisig)' });
+E('e58', 'E8', 'E5'); E('e5_2', 'T2e', 'E5'); E('e54', 'E5', 'E4'); E('e41', 'E4', 'E1'); E('e43', 'E4', 'E3');
+E('e3_6', 'E6', 'E3'); E('e6_3', 'T3e', 'E6'); E('e67', 'E6', 'E7'); E('e7_4', 'T4e', 'E7');
+E('e7_5', 'T5e', 'E7', { via: [[1100, 430]] });
+E('e32', 'E3', 'E2'); E('e12', 'E1', 'E2'); E('e1F', 'E1', 'FF');
+E('lEin1', 'FF', 'EinB', { len: 1400, line: true, name: 'Strecke Bergheim → Nd (Blockabschnitt 2)' });
+E('lEin2', 'EinB', 'EinE', { len: 2400, line: true, name: 'Strecke Bergheim → Nd (Blockabschnitt 1)' });
+E('lEout1', 'E2', 'EoutB', { len: 1600, line: true, name: 'Strecke Nd → Bergheim (Blockabschnitt 1)' });
+E('lEout2', 'EoutB', 'EoutE', { len: 2400, line: true, name: 'Strecke Nd → Bergheim (Blockabschnitt 2)' });
+
+SW('W1', 'wA1', 'w14', 'w12'); SW('W2', 'w23', 'lWout1', 'w12'); SW('W3', 'w23', 'w35', 'w34');
+SW('W4', 'w46', 'w14', 'w34'); SW('W5', 'w35', 'w5_2', 'w5_1'); SW('W6', 'w46', 'w6_3', 'w67'); SW('W7', 'w67', 'w7_4', 'w7_5');
+SW('E8', 'e8_1', 'e8G', 'e58'); SW('E5', 'e54', 'e5_2', 'e58'); SW('E4', 'e54', 'e41', 'e43'); SW('E3', 'e32', 'e3_6', 'e43');
+SW('E6', 'e3_6', 'e6_3', 'e67'); SW('E7', 'e67', 'e7_4', 'e7_5'); SW('E1', 'e1F', 'e41', 'e12'); SW('E2', 'e32', 'lEout1', 'e12');
+
+SIG('S1', 'lWin2', 'WinB', { auto: true, label: 'Sbk 1', prot: 'lWin1', nextMain: 'A', desc: 'Selbstblocksignal (automatisch)' });
+SIG('A', 'lWin1', 'WA', { desc: 'Einfahrsignal aus Richtung Altstadt' });
+SIG('S2', 'lWout1', 'WoutB', { auto: true, label: 'Sbk 2', prot: 'lWout2', desc: 'Selbstblocksignal Richtung Altstadt (automatisch)' });
+SIG('F', 'lEin1', 'FF', { desc: 'Einfahrsignal aus Richtung Bergheim' });
+SIG('S3', 'lEin2', 'EinB', { auto: true, label: 'Sbk 3', prot: 'lEin1', nextMain: 'F', desc: 'Selbstblocksignal (automatisch)' });
+SIG('S4', 'lEout1', 'EoutB', { auto: true, label: 'Sbk 4', prot: 'lEout2', desc: 'Selbstblocksignal Richtung Bergheim (automatisch)' });
+SIG('G', 'lS', 'GG', { desc: 'Einfahrsignal aus Richtung Seestadt' });
+for (const k of [1, 2, 3, 4, 5]) {
+  SIG('P' + k, 'G' + k, 'T' + k + 'w', { desc: 'Ausfahrsignal Gleis ' + k + ' Richtung West' });
+  SIG('N' + k, 'G' + k, 'T' + k + 'e', { desc: 'Ausfahrsignal Gleis ' + k + ' Richtung Ost' });
+}
+const DEST_LABEL = { SE: 'Seestadt (Strecke)', S2: 'Sbk 2 → Altstadt', S4: 'Sbk 4 → Bergheim' };
+const destName = k => DEST_LABEL[k] || (sig[k] ? sig[k].label : k);
+
+/* --- Fahrstraßen (Zugstraßen) aus der Topologie ableiten --- */
+const ROUTES = {};
+function arriveNodeOf(st) { const e = edges[st.e]; return st.fwd ? e.b : e.a; }
+function buildRoutes() {
+  for (const s of Object.values(sig)) {
+    if (s.auto) continue;
+    const res = {};
+    const add = (key, steps, swp, divs) => { (res[key] = res[key] || []).push({ steps, sw: swp, divs }); };
+    const dfs = (step, steps, swp, divs, depth) => {
+      if (depth > 30) return;
+      steps = steps.concat([step]);
+      const nd = arriveNodeOf(step), node = nodes[nd];
+      const sg = sigAt[step.e + '|' + nd];
+      if (sg) { add(sg.id, steps, swp, divs); return; }
+      if (node.type === 'end') { if (node.exit) add(nd, steps, swp, divs); return; }
+      if (node.type === 'joint') { const o = node.edges.find(x => x !== step.e); if (o) dfs({ e: o, fwd: edges[o].a === nd }, steps, swp, divs, depth + 1); return; }
+      const w = sw[nd];
+      if (step.e === w.tip) {
+        for (const pos of ['straight', 'div']) { const o = pos === 'straight' ? w.straight : w.div; dfs({ e: o, fwd: edges[o].a === nd }, steps, { ...swp, [nd]: pos }, divs + (pos === 'div' ? 1 : 0), depth + 1); }
+      } else {
+        const pos = step.e === w.straight ? 'straight' : 'div';
+        dfs({ e: w.tip, fwd: edges[w.tip].a === nd }, steps, { ...swp, [nd]: pos }, divs + (pos === 'div' ? 1 : 0), depth + 1);
+      }
+    };
+    const first = nodes[s.node].edges.find(x => x !== s.edge);
+    if (first) dfs({ e: first, fwd: edges[first].a === s.node }, [], {}, 0, 0);
+    for (const k in res) res[k].sort((x, y) => x.divs - y.divs || x.steps.length - y.steps.length);
+    ROUTES[s.id] = res;
+  }
+}
+buildRoutes();
+
+/* ================================================================
+   Zuggattungen und Fahrplan
+   ================================================================ */
+const SPEC = {
+  ICE: { len: 200, v: 160, acc: 0.55, dec: 0.8, dwell: 90, cls: 'fv', pax: true, name: 'Intercity-Express' },
+  IC:  { len: 250, v: 160, acc: 0.42, dec: 0.7, dwell: 90, cls: 'fv', pax: true, name: 'Intercity' },
+  RE:  { len: 150, v: 140, acc: 0.7, dec: 0.9, dwell: 45, cls: 'nv', pax: true, name: 'Regional-Express' },
+  RB:  { len: 70,  v: 120, acc: 0.9, dec: 1.0, dwell: 30, cls: 'nv', pax: true, name: 'Regionalbahn' },
+  GZ:  { len: 370, v: 100, acc: 0.2, dec: 0.45, dwell: 0, cls: 'gv', pax: false, name: 'Güterzug' },
+};
+const TT = [];
+const P = (nr, kind, from, to, arr, dep, track, o = {}) => TT.push({ nr, kind, from, to, arr: arr == null ? null : arr * 60, dep: dep == null ? null : dep * 60, track, stop: !o.pass, op: !!o.op, ...o });
+P('GA 52708', 'GZ', 'Altstadt', 'Bergheim', 5 * 60 + 52, 6 * 60 + 3, 5, { op: true, initial: true });
+P('RB 31650', 'RB', 'Neudorf', 'Seestadt', null, 6 * 60 + 5, 1, { initial: true });
+for (let i = 0; i < 3; i++) {
+  const m = (6 + i) * 60;
+  P(`ICE ${571 + 2 * i}`, 'ICE', 'Altstadt', 'Bergheim', m + 8, m + 10, 3);
+  P(`RE ${4401 + 2 * i}`, 'RE', 'Altstadt', 'Bergheim', m + 21, m + 22, 4);
+  P(`GA ${52710 + 2 * i}`, 'GZ', 'Altstadt', 'Bergheim', m + 29, m + 38, 5, { op: true });
+  P(`IC ${2011 + 2 * i}`, 'IC', 'Altstadt', 'Bergheim', m + 36, m + 36, 3, { pass: true });
+  P(`RB ${14301 + 2 * i}`, 'RB', 'Altstadt', 'Bergheim', m + 44, m + 45, 4);
+  P(`GC ${41871 + 2 * i}`, 'GZ', 'Altstadt', 'Bergheim', m + 53, m + 53, 3, { pass: true });
+  P(`RB ${14302 + 2 * i}`, 'RB', 'Bergheim', 'Altstadt', m + 14, m + 15, 2);
+  P(`IC ${2010 + 2 * i}`, 'IC', 'Bergheim', 'Altstadt', m + 24, m + 24, 2, { pass: true });
+  P(`RE ${4402 + 2 * i}`, 'RE', 'Bergheim', 'Altstadt', m + 31, m + 32, 2);
+  P(`GA ${47120 + 2 * i}`, 'GZ', 'Bergheim', 'Altstadt', m + 40, m + 50, 1, { op: true });
+  P(`ICE ${570 + 2 * i}`, 'ICE', 'Bergheim', 'Altstadt', m + 46, m + 48, 2);
+  P(`GC ${41870 + 2 * i}`, 'GZ', 'Bergheim', 'Altstadt', m + 57, m + 57, 2, { pass: true });
+  P(`RB ${31651 + 2 * i}`, 'RB', 'Seestadt', 'Neudorf', m + 52, null, 1, { turn: `RB ${31652 + 2 * i}` });
+  P(`RB ${31652 + 2 * i}`, 'RB', 'Neudorf', 'Seestadt', null, m + 65, 1, { fromTurn: true });
+}
+const T_START = 6 * 3600, T_END = 9 * 3600;
+
+/* ================================================================
+   Zustand
+   ================================================================ */
+let S;
+function sampleDelay(kind) {
+  if (kind === 'GZ') return Math.round(rnd(-6, 22)) * 60;
+  const r = Math.random();
+  if (r < 0.55) return Math.round(rnd(0, 90));
+  if (r < 0.85) return Math.round(rnd(2, 6) * 60);
+  return Math.round(rnd(6, 13) * 60);
+}
+function runtimeIn(p) { const sp = SPEC[p.kind], v = sp.v / 3.6; const D = p.from === 'Seestadt' ? 4700 : 4400; return D / v + (p.stop ? v / (2 * sp.dec * 0.8) + 12 : 0) + 15; }
+function reset() {
+  S = { t: T_START, speed: 1, paused: true, trains: [], routes: [], nid: 1, rid: 1, log: [], ended: false,
+    stats: { done: 0, pax: 0, punct: 0, caused: 0, causedG: 0, zw: 0, gleis: 0, missed: 0, danger: 0 },
+    line: { state: 'free', p: null, train: null, offer: null, retryAt: 0, since: 0, reminded: false, answerAt: 0, rueckAt: 0 },
+    techFree: 0, jobs: [], faultNext: T_START + rnd(14, 22) * 60 };
+  for (const w of Object.values(sw)) Object.assign(w, { pos: 'straight', moving: 0, fault: false, cranked: null, blocked: false, crankAt: 0, crankPos: null, repairAt: 0 });
+  for (const e of Object.values(edges)) Object.assign(e, { occ: [], lock: null, fault: null, azUntil: 0, repairAt: 0 });
+  for (const s of Object.values(sig)) Object.assign(s, { zs1Until: 0, fault: false, zs1Fault: false, repairAt: 0 });
+  S.plan = TT.map(p => ({ ...p, delay: p.initial ? 0 : sampleDelay(p.kind), spawned: false, announced: false, status: 'geplant', trackAct: null, depDelay: null, arrDelay: null, finished: false }));
+  for (const p of S.plan) {
+    if (p.from === 'Seestadt') { p.delay = Math.round(rnd(0, 150)); p.depSee = p.arr - 240 + p.delay; p.offerAt = p.depSee - 150; }
+    else if (!p.initial && p.arr != null) p.spawnAt = p.arr + p.delay - runtimeIn(p);
+  }
+  // Ausgangslage 06:00: Güterzug im Überholgleis 5, RB nach Seestadt in Gleis 1
+  const g = S.plan.find(p => p.nr === 'GA 52708'); const tg = makeTrain(g, 'G5', true, edges.G5.len - 12);
+  tg.state = 'dwell'; tg.readyAt = g.dep; tg.stoppedAt.add('G5'); g.spawned = true; g.trackAct = 5; g.status = 'Gleis 5';
+  const r = S.plan.find(p => p.nr === 'RB 31650'); const tr = makeTrain(r, 'G1', true, edges.G1.len - 330);
+  tr.state = 'dwell'; tr.readyAt = r.dep; tr.stoppedAt.add('G1'); r.spawned = true; r.trackAct = 1; r.status = 'Gleis 1';
+  S.sel = null; S.routeStart = null;
+  log('System', 'Dienstbeginn 06:00. Übergabe: GA 52708 steht im Überholgleis 5 (ab 06:03 Ri Bergheim), RB 31650 in Gleis 1 nach Seestadt (ab 06:05) – Zug in Seestadt anbieten!', 'ok');
+}
+
+/* ================================================================
+   Züge, Fahrweg, Belegung
+   ================================================================ */
+function makeTrain(p, edgeId, fwd, head, v = 0) {
+  const spec = SPEC[p.kind];
+  const t = { id: S.nid++, nr: p.nr, kind: p.kind, spec, len: spec.len, plan: p, path: [{ e: edgeId, fwd }], head, v,
+    state: 'run', sight: false, befehl: null, befehlAt: 0, befehlSig: null, spad: null, stoppedAt: new Set(), inDelay: Math.max(0, (p.delay || 0) / 60),
+    waitAcc: 0, stopT: 0, called: {}, depRec: false, noMore: false, nextSig: null, nextSigDist: Infinity, readyAt: 0, readySince: 0, goAt: 0 };
+  S.trains.push(t); return t;
+}
+const stepLen = s => edges[s.e].len;
+const pathLen = t => t.path.reduce((a, s) => a + stepLen(s), 0);
+function nextStep(s) {
+  const nd = arriveNodeOf(s), n = nodes[nd];
+  if (n.type === 'end') return null;
+  if (n.type === 'joint') { const o = n.edges.find(x => x !== s.e); return o ? { e: o, fwd: edges[o].a === nd } : null; }
+  const w = sw[nd]; let out, hz = null;
+  const bad = (w.fault && !w.cranked) || w.moving > S.t;
+  if (s.e === w.tip) { out = w.pos === 'straight' ? w.straight : w.div; if (bad) hz = 'endlage'; }
+  else { out = w.tip; const need = s.e === w.straight ? 'straight' : 'div'; if (w.pos !== need) hz = 'trail'; else if (bad) hz = 'endlage'; }
+  return { e: out, fwd: edges[out].a === nd, hz, sw: w.id };
+}
+function cover(t) {
+  const res = []; let s0 = 0; const tail = t.head - t.len;
+  for (const s of t.path) {
+    const L = stepLen(s), lo = Math.max(tail, s0), hi = Math.min(t.head, s0 + L);
+    if (hi > lo) { const a = lo - s0, b = hi - s0; res.push({ e: s.e, lo: s.fwd ? a : L - b, hi: s.fwd ? b : L - a, t: t.id }); }
+    s0 += L;
+  }
+  return res;
+}
+function trim(t) { while (t.path.length > 1 && stepLen(t.path[0]) <= t.head - t.len) { t.head -= stepLen(t.path[0]); t.path.shift(); } }
+function refreshOcc() {
+  for (const e of Object.values(edges)) e.occ = [];
+  for (const t of S.trains) for (const c of cover(t)) edges[c.e].occ.push(c);
+}
+const edgeBusy = e => edges[e].occ.length > 0 || !!edges[e].fault;
+function swOccupied(w) {
+  for (const id of [w.tip, w.straight, w.div]) { const e = edges[id];
+    for (const o of e.occ) { if (e.a === w.id && o.lo < 30) return true; if (e.b === w.id && o.hi > e.len - 30) return true; } }
+  return false;
+}
+function swLocked(w) { return S.routes.some(r => r.sw[w.id] && [w.tip, w.straight, w.div].some(e => r.edges.includes(e) && !r.released.has(e))); }
+function edgeV(id) { const e = edges[id]; let v = e.vbase; if (e.lock) { const r = S.routes.find(r => r.id === e.lock); if (r) v = Math.min(v, r.vlim); } return v; }
+
+/* --- Signalbegriffe --- */
+function aspect(s, depth = 0) {
+  if (s.fault) return 'dark';
+  if (s.auto) {
+    const pe = edges[s.prot]; if (pe.occ.length || pe.fault) return 'Hp0';
+    if (s.nextMain && depth < 3) { const a = aspect(sig[s.nextMain], depth + 1); return (a === 'Ks1' || a === 'Ks2') ? 'Ks1' : 'Ks2'; }
+    return 'Ks1';
+  }
+  const r = S.routes.find(r => r.start === s.id && !r.dropped);
+  if (!r || r.halt) return 'Hp0';
+  for (const id in r.sw) { const w = sw[id]; if (w.moving > S.t || w.pos !== r.sw[id] || w.fault) return 'Hp0'; }
+  for (const e of r.edges) if (edgeBusy(e)) return 'Hp0';
+  if (!sig[r.dest]) return 'Ks1';
+  if (depth > 3) return 'Ks2';
+  const a = aspect(sig[r.dest], depth + 1); return (a === 'Ks1' || a === 'Ks2') ? 'Ks1' : 'Ks2';
+}
+function passable(s, t) {
+  const a = aspect(s);
+  if (a === 'Ks1' || a === 'Ks2') return 'go';
+  if (s.zs1Until > S.t) return 'sight';
+  if (t.befehl === s.id || t.spad === s.id) return 'sight';
+  return 'stop';
+}
+function wantsStop(t, e) {
+  if (!e.track || t.noMore || !t.plan.stop || t.stoppedAt.has(e.id)) return false;
+  if (t.plan.to === 'Neudorf') return true;
+  if (t.spec.pax) return e.hasPlatform;
+  return e.track === t.plan.track;
+}
+
+/* --- Vorausschau: Bremskurven zu Signalen, Halteplätzen, Langsamfahrstellen, Zügen --- */
+function look(t, opts = {}) {
+  const res = { v: Infinity, stop: Infinity, kind: null, sig: null, firstSig: null };
+  const b = t.spec.dec * 0.8;
+  const cons = (d, v, kind, sid) => {
+    const al = Math.sqrt(v * v + 2 * b * Math.max(0, d)); if (al < res.v) res.v = al;
+    if (v === 0 && d < res.stop) { res.stop = d; res.kind = kind; res.sig = sid || null; }
+  };
+  let lim = t.spec.v / 3.6;
+  for (const s of t.path) lim = Math.min(lim, edgeV(s.e));
+  if (t.sight) lim = Math.min(lim, KMH(40));
+  const total = pathLen(t);
+  let s = t.path[t.path.length - 1];
+  const off = t.head - (total - stepLen(s));
+  let d0 = -off, sight = t.sight;
+  for (let i = 0; i < 40 && d0 < 3500; i++) {
+    const e = edges[s.e], L = e.len;
+    if (i > 0) { let vl = edgeV(s.e); if (sight) vl = Math.min(vl, KMH(40)); cons(d0, vl, 'v'); }
+    let blocked = false;
+    for (const o of e.occ) {
+      if (o.t === t.id) continue;
+      const p0 = s.fwd ? o.lo : L - o.hi, p1 = s.fwd ? o.hi : L - o.lo;
+      if (i === 0 && p1 <= off) continue;
+      cons(d0 + p0 - 25, 0, 'train'); blocked = true;
+    }
+    if (blocked) break;
+    if (!opts.noPlatform && wantsStop(t, e)) { cons(d0 + L - 12, 0, 'platform'); break; }
+    const nd = s.fwd ? e.b : e.a;
+    const sg = sigAt[s.e + '|' + nd];
+    if (sg) {
+      const p = passable(sg, t);
+      if (!res.firstSig) res.firstSig = { id: sg.id, p, d: d0 + L };
+      if (p === 'stop') { cons(d0 + L - 10, 0, 'signal', sg.id); break; }
+      sight = p === 'sight';
+    }
+    const ns = nextStep(s);
+    if (!ns) { if (!nodes[nd].exit) cons(d0 + L - 5, 0, 'end'); break; }
+    d0 += L; s = { e: ns.e, fwd: ns.fwd };
+  }
+  res.v = Math.min(res.v, lim);
+  return res;
+}
+
+/* --- Bewegung --- */
+function advance(t, dist) {
+  t.head += dist;
+  let total = pathLen(t);
+  while (t.head > total) {
+    const last = t.path[t.path.length - 1], nd = arriveNodeOf(last);
+    passNode(t, last, nd);
+    if (t.gone) return;
+    const ns = nextStep(last);
+    if (!ns) { if (nodes[nd].exit) { exitTrain(t, nd); return; } t.head = total; t.v = 0; break; }
+    if (ns.hz) hazard(t, ns);
+    t.path.push({ e: ns.e, fwd: ns.fwd });
+    total += stepLen(ns);
+    enterEdge(t, ns);
+  }
+  trim(t);
+}
+function passNode(t, last, nd) {
+  const e = edges[last.e];
+  if (e.track && !t.depRec) recordDeparture(t, e);
+  const s = sigAt[last.e + '|' + nd];
+  if (!s) return;
+  const r = S.routes.find(r => r.start === s.id && !r.dropped);
+  const a = aspect(s);
+  if (r) { r.dropped = true; r.cancelAt = 0; }
+  if (a === 'Ks1' || a === 'Ks2') { t.sight = false; }
+  else if (s.zs1Until > S.t) { s.zs1Until = 0; t.sight = true; log('Fdl', `${t.nr} fährt auf Ersatzsignal an ${s.label} vorbei (Fahrt auf Sicht, max. 40 km/h).`); }
+  else if (t.befehl === s.id) { t.befehl = null; t.sight = true; }
+  else if (t.spad === s.id) { t.sight = true; log('System', `Gefährliches Ereignis: ${t.nr} hat das Halt zeigende Signal ${s.label} überfahren!`, 'err'); }
+  else { t.sight = true; }
+}
+function enterEdge(t, ns) {
+  if (ns.e === 'lS' && ns.fwd && S.line.state === 'out_acc') {
+    S.line.state = 'out_run'; S.line.train = t.id;
+    log('Fdl', `Abmeldung an Fdl Seestadt: „${t.nr} ab Neudorf ${hhmm(S.t)}“.`);
+  }
+}
+function hazard(t, ns) {
+  const w = sw[ns.sw];
+  if (ns.hz === 'trail') {
+    log('System', `Gefährliches Ereignis: Weiche ${w.id} von ${t.nr} aufgefahren! Zug wurde zwangsgebremst, Weiche beschädigt.`, 'err');
+    w.fault = true; w.cranked = null;
+  } else {
+    log('System', `Gefährliches Ereignis: ${t.nr} hat Weiche ${w.id} ohne Endlage befahren – Entgleisungsgefahr! Zwangsbremsung.`, 'err');
+  }
+  S.stats.danger++; t.state = 'emerg';
+}
+function recordDeparture(t, e) {
+  t.depRec = true; t.noMore = true;
+  const p = t.plan, st = S.stats;
+  if (p.to === 'Neudorf') return;
+  if (p.trackAct == null) p.trackAct = e.track;
+  const dd = (S.t - p.dep) / 60; p.depDelay = dd; p.status = 'abgefahren';
+  st.done++;
+  if (t.spec.pax) { st.pax++; if (dd < 6) st.punct++; }
+  if (p.stop && t.spec.pax && t.stoppedAt.size === 0) { st.missed++; log('System', `Halt ausgefallen: ${t.nr} hat in Neudorf nicht gehalten (kein Bahnsteig an Gleis ${e.track}). Fahrgastbeschwerden!`, 'err'); }
+  let slack = 0;
+  if (p.arr != null && p.dep != null) slack = Math.max(0, (p.dep - p.arr) / 60 - (p.op ? 0 : t.spec.dwell / 60));
+  const expected = Math.max(0, t.inDelay - slack);
+  const caused = Math.max(0, dd - expected - 0.5);
+  if (t.spec.pax) st.caused += caused; else st.causedG += caused;
+  if (caused >= 3) log('System', `${t.nr} hat in Neudorf ${Math.round(caused)} min Verspätung aufgebaut.`, 'warn');
+}
+function exitTrain(t, nd) {
+  t.gone = true; S.trains = S.trains.filter(x => x !== t);
+  t.plan.status = 'ausgefahren'; t.plan.finished = true;
+  if (nd === 'SE' && S.line.state === 'out_run') { S.line.state = 'out_done'; S.line.rueckAt = S.t + rnd(25, 50); }
+}
+function startDwell(t, e) {
+  t.v = 0; t.state = 'dwell'; t.stoppedAt.add(e.id); t.arrT = S.t;
+  const p = t.plan; p.trackAct = e.track; p.status = 'Gleis ' + e.track;
+  if (p.arr != null) p.arrDelay = (S.t - p.arr) / 60;
+  if (t.spec.pax && e.track !== p.track) { S.stats.gleis++; log('System', `Gleiswechsel: ${t.nr} hält in Gleis ${e.track} statt Gleis ${p.track}. Reisendeninformation verständigt.`, 'warn'); }
+  if (p.turn) {
+    const np = S.plan.find(x => x.nr === p.turn);
+    t.readyAt = Math.max(S.t + 180, np.dep);
+    const ad = p.arrDelay; S.stats.done++; S.stats.pax++; if (ad < 6) S.stats.punct++;
+    S.stats.caused += Math.max(0, ad - t.inDelay - 0.5); p.finished = true; p.status = 'angekommen';
+  } else if (t.spec.pax) t.readyAt = Math.max(S.t + t.spec.dwell, p.dep);
+  else t.readyAt = S.t + 20;
+  if (t.spec.pax && !p.turn && Math.random() < 0.08) {
+    const x = Math.round(rnd(90, 200)); t.readyAt += x;
+    log('Tf ' + t.nr, `Türstörung am Wagen ${Math.ceil(rnd(1, 6))}, Abfahrt verzögert sich um ca. ${Math.round(x / 60)} min.`, 'tf');
+  }
+}
+function turnTrain(t) {
+  const total = pathLen(t), tail = t.head - t.len;
+  t.path = t.path.slice().reverse().map(s => ({ e: s.e, fwd: !s.fwd }));
+  t.head = total - tail; trim(t);
+  const np = S.plan.find(x => x.nr === t.plan.turn);
+  const cur = t.path[t.path.length - 1].e;
+  t.plan = np; t.nr = np.nr; t.stoppedAt = new Set([cur]); t.depRec = false; t.noMore = false; t.sight = false;
+  t.inDelay = Math.max(0, (S.t - np.dep) / 60); np.spawned = true; np.trackAct = edges[cur].track; np.status = 'Gleis ' + np.trackAct;
+  log('Tf ' + np.nr, `Zug hat Kopf gemacht, bereit als ${np.nr} nach Seestadt.`, 'tf');
+}
+function trainTick(t, dt) {
+  if (t.state === 'dwell') {
+    if (S.t >= t.readyAt) { if (t.plan.turn) turnTrain(t); t.state = 'ready'; t.readySince = S.t; }
+    return;
+  }
+  if (t.state === 'ready') {
+    const L = look(t);
+    t.nextSig = L.firstSig ? L.firstSig.id : null; t.nextSigDist = L.firstSig ? L.firstSig.d : Infinity;
+    if ((L.firstSig && L.firstSig.p === 'stop' && L.firstSig.d < 1500) || L.stop < 40) {
+      t.goAt = 0;
+      if (!t.called.ready && S.t - t.readySince > 50 && L.firstSig) { t.called.ready = true; log('Tf ' + t.nr, `Abfahrbereit in Gleis ${t.plan.trackAct}, Signal ${sig[L.firstSig.id].label} zeigt Halt. Erbitte Weisung.`, 'tf'); }
+      return;
+    }
+    if (!t.goAt) t.goAt = S.t + rnd(5, 10);
+    if (S.t < t.goAt) return;
+    t.state = 'run'; t.goAt = 0;
+    if (t.plan.status && t.plan.status.startsWith('Gleis')) t.plan.status = 'fährt ab';
+  }
+  if (t.state === 'emerg') {
+    t.v = Math.max(0, t.v - t.spec.dec * 1.8 * dt);
+    const L = look(t); let ds = t.v * dt; if (L.kind === 'train') ds = Math.min(ds, Math.max(0, L.stop));
+    advance(t, ds);
+    if (t.v <= 0) { t.state = 'halted'; t.resumeAt = S.t + 150; log('Tf ' + t.nr, 'Zug steht nach Zwangsbremsung. Melde mich beim Fahrdienstleiter, setze danach auf Sicht fort.', 'tf'); }
+    return;
+  }
+  if (t.state === 'halted') { if (S.t >= t.resumeAt) { t.state = 'run'; t.sight = true; } return; }
+  // Regelbetrieb
+  const L = look(t);
+  t.nextSig = L.firstSig ? L.firstSig.id : null; t.nextSigDist = L.firstSig ? L.firstSig.d : Infinity;
+  if (L.kind === 'signal' && t.v > 3 && t.v * t.v / (2 * Math.max(L.stop, 0.1)) > t.spec.dec * 1.7) {
+    t.spad = L.sig; t.state = 'emerg'; S.stats.danger++;
+    log('System', `${t.nr} kann vor dem plötzlich auf Halt gefallenen Signal ${sig[L.sig].label} nicht mehr anhalten – Zwangsbremsung!`, 'err');
+    return;
+  }
+  let vt = L.v; if (L.stop > 0.4 && vt < 0.4) vt = 0.4;
+  if (t.v < vt) t.v = Math.min(vt, t.v + t.spec.acc * (1 - 0.55 * t.v / (t.spec.v / 3.6)) * dt);
+  else t.v = Math.max(vt, t.v - t.spec.dec * 1.5 * dt);
+  let ds = t.v * dt;
+  if (ds >= L.stop) { ds = Math.max(0, L.stop); t.v = 0; }
+  if (ds > 0) advance(t, ds);
+  if (t.gone) return;
+  if (t.v === 0) {
+    t.waitAcc += dt; t.stopT += dt;
+    if (L.kind === 'platform' && L.stop < 1) { const e = edges[t.path[t.path.length - 1].e]; startDwell(t, e); return; }
+    if (L.kind === 'signal' && t.stopT > 60 && !t.called[L.sig]) {
+      t.called[L.sig] = true; const s = sig[L.sig];
+      log('Tf ' + t.nr, `Fahrdienstleiter Neudorf, hier Tf ${t.nr}. Stehe vor Halt zeigendem Signal ${s.label}.`, 'tf');
+    }
+  } else t.stopT = 0;
+}
+
+/* ================================================================
+   Fahrstraßen: Einstellen, Auflösen, Hilfshandlungen
+   ================================================================ */
+function checkRoute(c) {
+  for (const st of c.steps) {
+    const e = edges[st.e];
+    if (e.lock) return `${e.name} ist durch eine andere Fahrstraße verschlossen`;
+    if (e.occ.length) return `${e.name} ist besetzt`;
+    if (e.fault) return `${e.name}: Gleisfreimeldung gestört`;
+  }
+  for (const id in c.sw) {
+    const w = sw[id], need = c.sw[id];
+    if (w.fault) return `Weiche ${id} hat keine Endlage (gestört)`;
+    if (w.pos !== need) {
+      if (w.blocked) return `Weiche ${id} ist gesperrt`;
+      if (swLocked(w)) return `Weiche ${id} ist verschlossen`;
+      if (swOccupied(w)) return `Weiche ${id} ist besetzt`;
+    }
+  }
+  return '';
+}
+function setRoute(start, dest, quiet) {
+  const cands = ROUTES[start] && ROUTES[start][dest];
+  if (!cands) { if (!quiet) note(`Keine Fahrstraße von ${sig[start] ? sig[start].label : start} nach ${destName(dest)}.`, 'warn'); return false; }
+  if (S.routes.some(r => r.start === start && !r.dropped)) { note(`Am Signal ${sig[start].label} ist bereits eine Fahrstraße eingestellt.`, 'warn'); return false; }
+  if (dest === 'SE' && S.line.state !== 'out_acc') { note('Ausfahrt nach Seestadt nicht möglich: Keine Annahme durch Fdl Seestadt. Zug zuerst anbieten!', 'warn'); return false; }
+  if (dest === 'SE' && S.routes.some(r => r.dest === 'SE')) { note('Für die Strecke nach Seestadt ist bereits eine Fahrstraße eingestellt.', 'warn'); return false; }
+  let why = '';
+  for (const c of cands) {
+    why = checkRoute(c);
+    if (!why) {
+      const r = { id: S.rid++, start, dest, steps: c.steps, edges: c.steps.map(s => s.e), sw: c.sw, vlim: c.divs ? KMH(60) : Infinity, dropped: false, halt: false, released: new Set(), seen: new Set(), cancelAt: 0, t: S.t };
+      for (const e of r.edges) edges[e].lock = r.id;
+      for (const id in c.sw) { const w = sw[id]; if (w.pos !== c.sw[id]) { w.pos = c.sw[id]; w.moving = S.t + 3.5; } }
+      S.routes.push(r);
+      note(`Fahrstraße ${sig[start].label} → ${destName(dest)} eingestellt${c.divs ? ' (Zs 3: 60 km/h)' : ''}.`, 'ok');
+      return true;
+    }
+  }
+  note(`Fahrstraße ${sig[start].label} → ${destName(dest)} nicht einstellbar: ${why}.`, 'warn');
+  return false;
+}
+function releaseRoute(r) { for (const e of r.edges) if (edges[e].lock === r.id) edges[e].lock = null; S.routes = S.routes.filter(x => x !== r); }
+function routesTick() {
+  for (const r of S.routes.slice()) {
+    if (r.cancelAt && S.t >= r.cancelAt && !r.dropped) { releaseRoute(r); log('System', `Fahrstraße ab ${sig[r.start].label} nach Ablauf der Zeit aufgelöst.`); continue; }
+    for (const e of r.edges) if (edges[e].occ.length) r.seen.add(e);
+    if (!r.dropped) continue;
+    for (let i = 0; i < r.edges.length; i++) {
+      const e = r.edges[i]; if (r.released.has(e)) continue;
+      if (i > 0 && !r.released.has(r.edges[i - 1])) break;
+      const occ = edges[e].occ.length > 0;
+      if (r.seen.has(e) && (!occ || i === r.edges.length - 1)) { r.released.add(e); if (edges[e].lock === r.id) edges[e].lock = null; }
+      else break;
+    }
+    if (r.released.size === r.edges.length) S.routes = S.routes.filter(x => x !== r);
+  }
+}
+function cancelRoute(start) {
+  const r = S.routes.find(r => r.start === start && !r.dropped) || S.routes.find(r => r.start === start);
+  if (!r) { note(`An ${sig[start].label} ist keine Fahrstraße eingestellt.`, 'warn'); return; }
+  if (!r.dropped) {
+    if (r.cancelAt) { note('Auflösung läuft bereits.', 'warn'); return; }
+    const appr = S.trains.find(t => t.nextSig === start && t.nextSigDist < 2600);
+    if (!appr) { releaseRoute(r); note(`Fahrstraße ab ${sig[start].label} zurückgenommen.`, 'ok'); return; }
+    ask('Fahrstraße mit Annäherung auflösen?',
+      `<p>Zug <b>${esc(appr.nr)}</b> nähert sich dem Signal ${esc(sig[start].label)} (noch ${Math.round(appr.nextSigDist)} m, ${Math.round(appr.v * 3.6)} km/h). Das Signal fällt sofort auf Halt, die Fahrstraße wird erst nach <b>2 Minuten</b> Zeitverschluss aufgelöst.</p><p class="hint">Kann der Zug nicht mehr rechtzeitig bremsen, überfährt er das Signal – ein gefährliches Ereignis.</p>`,
+      'Signal auf Halt, Fahrstraße auflösen', () => { r.halt = true; r.cancelAt = S.t + 120; log('Fdl', `Fahrstraßenrücknahme ab ${sig[start].label} mit Zeitverschluss (2 min).`); });
+    return;
+  }
+  const stuck = r.edges.filter(e => !r.released.has(e));
+  if (stuck.some(e => edges[e].occ.length)) { note('Fahrstraße wird noch befahren und löst sich selbsttätig auf.', 'warn'); return; }
+  ask('Fahrstraßenhilfsauflösung (FHT)',
+    `<p>Die Fahrstraße ab ${esc(sig[start].label)} hat sich nicht vollständig aufgelöst (Restabschnitte: ${stuck.map(e => esc(edges[e].name)).join(', ')}).</p><p>Vor der Hilfsauflösung prüfen: Ist der Zug vollständig vorbeigefahren und der Fahrweg frei? Die Handlung ist <b>zählpflichtig</b>.</p>`,
+    'FHT ausführen (Zählwerk +1)', () => { releaseRoute(r); zw(`FHT Fahrstraße ab ${sig[start].label}`); });
+}
+function zw(what) { S.stats.zw++; log('Zählwerk', `${what} – Zählwerk ${S.stats.zw}, Eintrag im Arbeits- und Störungsbuch.`, 'warn'); }
+function fahrweg(startNode, firstEdge, maxD = 3000) {
+  const out = []; let st = { e: firstEdge, fwd: edges[firstEdge].a === startNode }, d = 0;
+  for (let i = 0; i < 30 && d < maxD; i++) {
+    const e = edges[st.e];
+    if (e.occ.length) out.push({ bad: true, text: `${e.name} ist besetzt – Fahrt auf Sicht bis vor den Zug!` });
+    else if (e.fault) out.push({ bad: false, hint: true, text: `${e.name}: Freimeldung gestört – Freisein durch Hinsehen prüfen.` });
+    const nd = arriveNodeOf(st), sg = sigAt[st.e + '|' + nd];
+    if (sg) { out.push({ text: `Ende des Fahrwegs am Signal ${sg.label}.` }); break; }
+    const ns = nextStep(st);
+    if (!ns) { out.push({ text: nodes[nd].exit ? `Ausfahrt auf die Strecke nach ${nodes[nd].name}.` : 'Gleisende!' }); break; }
+    if (ns.sw) {
+      const w = sw[ns.sw], lage = w.pos === 'straight' ? 'gerade (+)' : 'abzweigend (−)';
+      if (ns.hz === 'trail') out.push({ bad: true, text: `Weiche ${w.id} wird gegen die Spitze befahren und liegt FALSCH (${lage}) – würde aufgefahren!` });
+      else if (ns.hz === 'endlage') out.push({ bad: true, text: `Weiche ${w.id} hat keine Endlage – erst örtlich sichern (Handkurbel)!` });
+      else out.push({ hint: !w.blocked && !w.cranked, text: `Weiche ${w.id} ${lage}${w.cranked ? ', örtlich gesichert' : w.blocked ? ', gesperrt' : ' – nicht gesperrt (Einzelsperre empfohlen)'}` });
+    }
+    d += e.len; st = { e: ns.e, fwd: ns.fwd };
+  }
+  return out;
+}
+function chkHtml(list) { return '<div class="chk">' + list.map(x => `<div class="${x.bad ? 'bad' : x.hint ? 'hint' : 'good'}">${x.bad ? '✖' : x.hint ? '!' : '✔'} ${esc(x.text)}</div>`).join('') + '</div>'; }
+function ersatz(id) {
+  const s = sig[id];
+  if (s.auto) { note('Selbstblocksignale haben kein Ersatzsignal. Zug mit Befehl 2 vorbeilassen.', 'warn'); return; }
+  if (s.zs1Fault) { note(`Ersatzsignal an ${s.label} ist gestört. Zug mit schriftlichem Befehl 2 vorbeilassen (Zug anklicken).`, 'warn'); return; }
+  const a = aspect(s); if (a === 'Ks1' || a === 'Ks2') { note(`Signal ${s.label} zeigt bereits Fahrt.`, 'warn'); return; }
+  const fw = fahrweg(s.node, nodes[s.node].edges.find(x => x !== s.edge));
+  ask(`Ersatzsignal Zs 1 an ${esc(s.label)}`,
+    `<p>Mit Zs 1 darf der Zug am Halt zeigenden Signal vorbeifahren – ohne Signalabhängigkeit. <b>Sie</b> sind für den Fahrweg verantwortlich: Weichen in richtiger Lage und gesperrt, Gleis frei. Der Zug fährt bis zum nächsten Hauptsignal auf Sicht (max. 40 km/h).</p><b>Fahrwegprüfung:</b>${chkHtml(fw)}<p>Die Bedienung ist <b>zählpflichtig</b>. Das Ersatzsignal erlischt nach 90 s – bedienen Sie es erst, wenn der Zug vor dem Signal steht oder unmittelbar heranfährt.</p>`,
+    'Zs 1 bedienen (Zählwerk +1)', () => { s.zs1Until = S.t + 90; zw(`Ersatzsignal ErsGT ${s.label}`); });
+}
+function befehl2(t) {
+  const L = look(t, { noPlatform: true });
+  if (!L.firstSig || L.firstSig.p !== 'stop' || L.firstSig.d > 400 || t.v > 0.1) { note('Befehl 2 nur für einen Zug, der vor einem Halt zeigenden Signal steht.', 'warn'); return; }
+  const s = sig[L.firstSig.id];
+  const fw = fahrweg(s.node, nodes[s.node].edges.find(x => x !== s.edge));
+  ask(`Schriftlicher Befehl 2 an ${esc(t.nr)}`,
+    `<div class="befehl">Befehl 2 – Zug ${esc(t.nr)} in Neudorf<br>„Sie dürfen am Halt zeigenden Signal <b>${esc(s.label)}</b> vorbeifahren.“<br>Fahrt auf Sicht bis zum nächsten Hauptsignal.</div><b>Fahrwegprüfung:</b>${chkHtml(fw)}<p>Der Befehl wird über Zugfunk diktiert und vom Triebfahrzeugführer wiederholt (ca. 2 Minuten).</p>`,
+    'Befehl diktieren (Zählwerk +1)', () => {
+      t.befehlAt = S.t + rnd(90, 150); t.befehlSig = s.id; zw(`Befehl 2 an ${t.nr} (Signal ${s.label})`);
+      log('Fdl', `Diktiere Befehl 2 an ${t.nr}: „Sie dürfen am Halt zeigenden Signal ${s.label} vorbeifahren.“`);
+    });
+}
+function throwSwitch(id) {
+  const w = sw[id];
+  if (w.fault && !w.cranked) { note(`Weiche ${id} ist gestört und lässt sich nicht stellen.`, 'warn'); return; }
+  if (w.cranked) { note(`Weiche ${id} ist örtlich gesichert (Handkurbel) und kann nicht umgestellt werden.`, 'warn'); return; }
+  if (w.blocked) { note(`Weiche ${id} ist gesperrt. Erst entsperren.`, 'warn'); return; }
+  if (swLocked(w)) { note(`Weiche ${id} liegt in einer Fahrstraße und ist verschlossen.`, 'warn'); return; }
+  if (swOccupied(w)) { note(`Weiche ${id} ist besetzt.`, 'warn'); return; }
+  w.pos = w.pos === 'straight' ? 'div' : 'straight'; w.moving = S.t + 3.5;
+  note(`Weiche ${id} wird umgestellt (${w.pos === 'straight' ? '+' : '−'}).`, 'ok');
+}
+function toggleBlock(id) { const w = sw[id]; w.blocked = !w.blocked; note(`Weiche ${id} ${w.blocked ? 'gesperrt (Einzelsperre)' : 'entsperrt'}.`, 'ok'); }
+function callTech(kind, id) {
+  const obj = kind === 'sw' ? sw[id] : kind === 'sig' ? sig[id] : edges[id];
+  if (obj.repairAt) { note('Instandhaltung ist bereits verständigt.', 'warn'); return; }
+  const arrive = Math.max(S.t, S.techFree) + rnd(7, 13) * 60, done = arrive + rnd(3, 6) * 60;
+  S.techFree = done; obj.repairAt = done;
+  S.jobs.push({ kind, id, at: done });
+  const nm = kind === 'sw' ? 'Weiche ' + id : kind === 'sig' ? 'Signal ' + obj.label : obj.name;
+  log('Instandhaltung', `Störung ${nm} aufgenommen. Techniker vor Ort ca. ${hhmm(arrive)}, Entstörung voraussichtlich ${hhmm(done)}.`, 'tf');
+}
+function crank(id, pos) {
+  const w = sw[id];
+  if (swOccupied(w)) { note('Weiche ist besetzt.', 'warn'); return; }
+  ask(`Weiche ${id} örtlich sichern`,
+    `<p>Ein Mitarbeiter geht zur Weiche ${id}, kurbelt sie in Lage <b>${pos === 'straight' ? 'gerade (+)' : 'abzweigend (−)'}</b> und sichert sie mit Handverschluss. Dauer ca. 4 Minuten.</p><p>Danach können Züge nur mit Zs 1 oder Befehl über die Weiche geleitet werden, bis die Störung behoben ist.</p>`,
+    'Mitarbeiter beauftragen', () => { w.crankAt = S.t + 240; w.crankPos = pos; log('Fdl', `Weiche ${id}: Mitarbeiter zum örtlichen Sichern in Lage ${pos === 'straight' ? '+' : '−'} beauftragt.`); });
+}
+function azgrt(id) {
+  const e = edges[id];
+  ask(`Achszählgrundstellung ${esc(e.name)}`,
+    `<p>Der Achszählabschnitt zeigt „besetzt“, obwohl kein Zug gemeldet ist. Vor der AzGrT müssen Sie sich vergewissern, dass der Abschnitt tatsächlich frei ist (Zugnummern, Zugschluss, Rückfrage).</p><p>${e.occ.length ? '<span class="bad">Achtung: Laut Zuglaufverfolgung befindet sich ein Zug im Abschnitt!</span>' : '<span class="good">Laut Zuglaufverfolgung ist kein Zug im Abschnitt.</span>'}</p><p>Die Grundstellung ist <b>zählpflichtig</b> und dauert ca. 45 s.</p>`,
+    'AzGrT ausführen (Zählwerk +1)', () => { e.azUntil = S.t + 45; zw(`AzGrT ${e.name}`); });
+}
+
+/* ================================================================
+   Nachbarstellwerke, Störungen, Zuglauf
+   ================================================================ */
+function spawnTick() {
+  for (const p of S.plan) {
+    if (p.spawned || p.initial || p.from === 'Neudorf' || p.from === 'Seestadt' || p.spawnAt == null) continue;
+    const nb = p.from === 'Altstadt' ? 'Altstadt' : 'Bergheim';
+    if (!p.announced && S.t >= p.spawnAt - 150) {
+      p.announced = true; p.status = 'angekündigt';
+      const dm = Math.round(p.delay / 60);
+      if (p.kind === 'GZ') log('Fdl ' + nb, `${p.nr} (Güterzug, ${SPEC.GZ.len} m) kommt ${dm < 0 ? Math.abs(dm) + ' min vor Plan' : dm > 0 ? '+' + dm + ' min' : 'planmäßig'}.`);
+      else if (dm >= 3) log('Fdl ' + nb, `${p.nr} hat +${dm} min Verspätung.`);
+    }
+    if (S.t >= p.spawnAt) {
+      const e = p.from === 'Altstadt' ? 'lWin2' : 'lEin2', fwd = p.from === 'Altstadt';
+      if (edges[e].occ.length) continue;
+      const sp = SPEC[p.kind];
+      makeTrain(p, e, fwd, sp.len + 5, sp.v / 3.6 * 0.9);
+      p.spawned = true; p.status = 'auf Strecke';
+    }
+  }
+}
+function lineTick() {
+  const L = S.line;
+  const inb = S.plan.find(p => p.from === 'Seestadt' && !p.spawned && !p.accepted && S.t >= p.offerAt);
+  if (inb && L.state === 'free' && !L.offer && S.t >= L.retryAt) {
+    L.offer = inb; ding();
+    log('Fdl Seestadt', `„Wird ${inb.nr} angenommen?“`, 'warn');
+  }
+  if (L.state === 'out_off' && S.t >= L.answerAt) {
+    L.state = 'out_acc'; log('Fdl Seestadt', `„${L.p.nr} ja.“ – Zug angenommen.`, 'ok');
+  }
+  if (L.state === 'in_acc' && S.t >= L.p.spawnAt && !edges.lS.occ.length) {
+    const sp = SPEC.RB; const t = makeTrain(L.p, 'lS', false, sp.len + 5, KMH(80) * 0.9);
+    L.p.spawned = true; L.p.status = 'auf Strecke'; L.state = 'in_run'; L.train = t.id;
+    log('Fdl Seestadt', `„${L.p.nr} ab Seestadt ${hhmm(S.t)}.“`);
+  }
+  if (L.state === 'in_run' && !edges.lS.occ.some(o => o.t === L.train)) { L.state = 'in_arr'; L.since = S.t; L.reminded = false; }
+  if (L.state === 'in_arr' && S.t - L.since > 200 && !L.reminded) { L.reminded = true; ding(); log('Fdl Seestadt', `„Ist ${L.p.nr} angekommen? Bitte Rückmeldung geben.“`, 'warn'); }
+  if (L.state === 'out_done' && S.t >= L.rueckAt) { log('Fdl Seestadt', `Rückmeldung: „Zug ${L.p.nr} in Seestadt.“ Strecke frei.`, 'ok'); Object.assign(L, { state: 'free', p: null, train: null }); }
+}
+function offerOut(p) {
+  const L = S.line;
+  if (L.offer) { log('Fdl Seestadt', `„Nein, warten Sie. Wir haben Ihnen ${L.offer.nr} angeboten.“`, 'warn'); return; }
+  if (L.state !== 'free') { log('Fdl Seestadt', '„Nein, warten Sie – die Strecke ist nicht frei.“', 'warn'); return; }
+  log('Fdl', `„Wird ${p.nr} angenommen?“ (an Fdl Seestadt)`);
+  Object.assign(L, { state: 'out_off', p, answerAt: S.t + rnd(6, 14) });
+}
+function acceptIn(yes) {
+  const L = S.line, p = L.offer; if (!p) return;
+  L.offer = null;
+  if (!yes) { log('Fdl', `„Nein, warten Sie.“ (${p.nr})`); L.retryAt = S.t + 120; return; }
+  if (L.state !== 'free') { note('Strecke ist nicht frei – Annahme nicht zulässig.', 'warn'); L.retryAt = S.t + 60; return; }
+  p.accepted = true; p.spawnAt = Math.max(p.depSee, S.t + 25);
+  Object.assign(L, { state: 'in_acc', p });
+  log('Fdl', `„${p.nr} ja.“ – Zug aus Seestadt angenommen.`, 'ok');
+}
+function rueckmelden() {
+  const L = S.line; if (L.state !== 'in_arr') return;
+  log('Fdl', `Rückmeldung an Seestadt: „Zug ${L.p.nr} in Neudorf.“`, 'ok');
+  Object.assign(L, { state: 'free', p: null, train: null });
+}
+function faultTick() {
+  for (const j of S.jobs.slice()) if (S.t >= j.at) {
+    S.jobs = S.jobs.filter(x => x !== j);
+    if (j.kind === 'sw') { const w = sw[j.id]; Object.assign(w, { fault: false, cranked: null, repairAt: 0 }); log('Instandhaltung', `Weiche ${j.id} entstört, Endlagenprüfung in Ordnung.`, 'ok'); }
+    if (j.kind === 'sig') { const s = sig[j.id]; Object.assign(s, { fault: false, zs1Fault: false, repairAt: 0 }); log('Instandhaltung', `Signal ${s.label} entstört (Lampe getauscht).`, 'ok'); }
+    if (j.kind === 'edge') { const e = edges[j.id]; Object.assign(e, { fault: null, repairAt: 0 }); log('Instandhaltung', `${e.name}: Achszähler instandgesetzt.`, 'ok'); }
+  }
+  for (const w of Object.values(sw)) if (w.crankAt && S.t >= w.crankAt) { w.crankAt = 0; if (w.fault) { w.cranked = w.crankPos; w.pos = w.crankPos; log('Mitarbeiter', `Weiche ${w.id} in Lage ${w.pos === 'straight' ? '+' : '−'} örtlich gesichert (Handverschluss angelegt).`, 'ok'); } }
+  for (const e of Object.values(edges)) if (e.azUntil && S.t >= e.azUntil) { e.azUntil = 0; e.fault = null; e.repairAt = 0; S.jobs = S.jobs.filter(j => !(j.kind === 'edge' && j.id === e.id)); log('System', `${e.name}: Achszählgrundstellung erfolgreich, Abschnitt frei.`, 'ok'); }
+  for (const t of S.trains) if (t.befehlAt && S.t >= t.befehlAt) { t.befehlAt = 0; t.befehl = t.befehlSig; log('Tf ' + t.nr, `Befehl 2 wiederholt: „Ich darf am Halt zeigenden Signal ${sig[t.befehlSig].label} vorbeifahren.“ – Richtig.`, 'tf'); }
+  if (S.t < S.faultNext) return;
+  S.faultNext = S.t + rnd(16, 28) * 60;
+  const active = Object.values(sw).filter(w => w.fault).length + Object.values(sig).filter(s => s.fault).length + Object.values(edges).filter(e => e.fault).length;
+  if (active >= 2) return;
+  const r = Math.random();
+  if (r < 0.38) {
+    const c = Object.values(edges).filter(e => !e.line && !e.occ.length && !e.lock && !e.fault);
+    if (!c.length) return; const e = c[Math.floor(Math.random() * c.length)]; e.fault = 'az';
+    log('System', `Störung: Achszählabschnitt ${e.name} zeigt „besetzt“ ohne Zug (Achszählerstörung).`, 'err'); ding();
+  } else if (r < 0.72) {
+    const c = Object.values(sw).filter(w => !w.fault && !swLocked(w) && !swOccupied(w));
+    if (!c.length) return; const w = c[Math.floor(Math.random() * c.length)]; w.fault = true;
+    log('System', `Störung: Weiche ${w.id} ohne Endlage (Weichenstörung).`, 'err'); ding();
+  } else {
+    const c = Object.values(sig).filter(s => !s.auto && !s.fault && !S.routes.some(r => r.start === s.id));
+    if (!c.length) return; const s = c[Math.floor(Math.random() * c.length)]; s.fault = true; s.zs1Fault = Math.random() < 0.35;
+    log('System', `Störung: Signal ${s.label} gestört (Lampenstörung, Signal dunkel)${s.zs1Fault ? ' – Ersatzsignal ebenfalls gestört' : ''}.`, 'err'); ding();
+  }
+}
+function simStep(dt) {
+  S.t += dt;
+  spawnTick(); lineTick(); faultTick();
+  refreshOcc();
+  for (const s of Object.values(sig)) if (s.zs1Until > S.t && S.trains.some(t => t.nextSig === s.id && t.nextSigDist < 700)) s.zs1Until = Math.max(s.zs1Until, S.t + 5);
+  for (const t of S.trains.slice()) trainTick(t, dt);
+  refreshOcc();
+  routesTick();
+  if (S.t >= T_END && !S.ended) { S.ended = true; S.paused = true; setSpeedUi(); showSummary(); }
+}
+
+/* ================================================================
+   Darstellung (Canvas)
+   ================================================================ */
+const cv = $('cv'), ctx = cv.getContext('2d'), wrap = $('cvwrap');
+const LW = 1600, LH = 490;
+let VS = 1, blink = false;
+function resize() {
+  const w = Math.max(wrap.clientWidth, 920); VS = w / LW;
+  const dpr = window.devicePixelRatio || 1;
+  cv.style.width = w + 'px'; cv.style.height = Math.round(LH * VS) + 'px';
+  cv.width = Math.round(w * dpr); cv.height = Math.round(LH * VS * dpr);
+}
+const ro = new ResizeObserver(resize); ro.observe(wrap);
+function ptAt(e, dist) {
+  let f = Math.max(0, Math.min(1, dist / e.len)) * e.drawLen;
+  for (let i = 1; i < e.pts.length; i++) {
+    const a = e.pts[i - 1], b = e.pts[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (f <= l || i === e.pts.length - 1) { const k = l ? Math.min(1, f / l) : 0; return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]; }
+    f -= l;
+  }
+  return e.pts[e.pts.length - 1];
+}
+function subPts(e, d0, d1) { const pts = [ptAt(e, d0)]; let acc = 0; const sc = e.len / e.drawLen;
+  for (let i = 1; i < e.pts.length - 1; i++) { acc += Math.hypot(e.pts[i][0] - e.pts[i - 1][0], e.pts[i][1] - e.pts[i - 1][1]); const d = acc * sc; if (d > d0 && d < d1) pts.push(e.pts[i]); }
+  pts.push(ptAt(e, d1)); return pts; }
+function gapAt(e, n) {
+  const node = nodes[n];
+  if (node.type === 'switch') { const w = sw[node.id]; if (e.id === w.tip) return 0; const act = w.pos === 'straight' ? w.straight : w.div; if (w.moving > S.t) return blink ? 9 : 0; return e.id === act ? 0 : 9; }
+  return node.type === 'joint' ? 2.5 : 0;
+}
+function poly(pts) { ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]); ctx.stroke(); }
+function sigGeom(s) {
+  const e = edges[s.edge], n = nodes[s.node];
+  const prev = s.node === e.b ? e.pts[e.pts.length - 2] : e.pts[1];
+  let dx = n.x - prev[0], dy = n.y - prev[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+  const rx = -dy, ry = dx, u = 1 / VS;
+  const base = [n.x - dx * 4 * u + rx * 12 * u, n.y - dy * 4 * u + ry * 12 * u];
+  const head = [base[0] - dx * 11 * u, base[1] - dy * 11 * u];
+  return { base, head, rx, ry, dx, dy };
+}
+const COL = { free: '#8b98a3', lock: '#3ddc68', occ: '#ff4b3a', fault: '#e157ff' };
+function draw() {
+  const dpr = window.devicePixelRatio || 1, u = 1 / VS;
+  ctx.setTransform(dpr * VS, 0, 0, dpr * VS, 0, 0);
+  ctx.fillStyle = '#04070a'; ctx.fillRect(0, 0, LW, LH);
+  // Bahnsteige
+  ctx.fillStyle = '#1b252d';
+  for (const [y0, y1, lab] of [[166, 204, 'Bahnsteig Gleis 1 | 2'], [306, 344, 'Bahnsteig Gleis 3 | 4']]) {
+    ctx.fillRect(610, y0, 380, y1 - y0);
+    ctx.fillStyle = '#6f7f8c'; ctx.font = `500 ${12 * u}px "Barlow Condensed",sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(lab, 800, (y0 + y1) / 2); ctx.fillStyle = '#1b252d';
+  }
+  ctx.fillStyle = '#56636e'; ctx.font = `600 ${13 * u}px "Barlow Condensed",sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText('Empfangsgebäude Neudorf', 610, 110);
+  // Gleise
+  ctx.lineCap = 'butt';
+  for (const e of Object.values(edges)) {
+    let col = COL.free;
+    if (e.fault) col = blink ? COL.fault : COL.occ; else if (e.occ.length) col = COL.occ; else if (e.lock) col = COL.lock;
+    const g0 = gapAt(e, e.a) * u, g1 = gapAt(e, e.b) * u, sc = e.len / e.drawLen;
+    ctx.strokeStyle = col; ctx.lineWidth = 4.5 * u;
+    poly(subPts(e, g0 * sc, e.len - g1 * sc));
+  }
+  // Züge
+  for (const t of S.trains) {
+    const c = SPEC[t.kind].cls === 'fv' ? '#ffffff' : SPEC[t.kind].cls === 'nv' ? '#ffd23f' : '#7cc4ff';
+    ctx.strokeStyle = c; ctx.lineWidth = 2 * u;
+    for (const o of cover(t)) poly(subPts(edges[o.e], o.lo, o.hi));
+  }
+  // Weichen
+  ctx.font = `600 ${11.5 * u}px "Barlow Condensed",sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const w of Object.values(sw)) {
+    const n = nodes[w.id];
+    const up = (w.id === 'E1' || w.id === 'W2' || w.id === 'W3' || w.id === 'E4' || w.id === 'E5' || w.id === 'W5' || w.id === 'E8');
+    const ly = n.y + (up ? -13 : 14) * u;
+    if (w.fault && !w.cranked) { ctx.fillStyle = blink ? COL.fault : '#5a2066'; ctx.beginPath(); ctx.arc(n.x, n.y, 6 * u, 0, 7); ctx.fill(); }
+    if (S.sel && S.sel.type === 'sw' && S.sel.id === w.id) { ctx.strokeStyle = '#5cb2ff'; ctx.lineWidth = 1.5 * u; ctx.beginPath(); ctx.arc(n.x, n.y, 11 * u, 0, 7); ctx.stroke(); }
+    ctx.fillStyle = w.fault ? '#e157ff' : w.blocked || w.cranked ? '#ffd23f' : '#9fb0bc';
+    ctx.fillText(w.id + (w.blocked ? ' ⊗' : '') + (w.cranked ? ' ⚿' : ''), n.x, ly);
+  }
+  // Signale
+  for (const s of Object.values(sig)) {
+    const g = sigGeom(s), a = aspect(s);
+    ctx.strokeStyle = '#c3ced6'; ctx.lineWidth = 1.5 * u;
+    ctx.beginPath(); ctx.moveTo(g.base[0] - g.rx * 5 * u, g.base[1] - g.ry * 5 * u); ctx.lineTo(g.base[0] + g.rx * 5 * u, g.base[1] + g.ry * 5 * u); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(g.base[0], g.base[1]); ctx.lineTo(g.head[0], g.head[1]); ctx.stroke();
+    const r = (s.auto ? 4 : 5.5) * u;
+    ctx.fillStyle = a === 'Ks1' ? '#3ddc68' : a === 'Ks2' ? '#ffd23f' : a === 'dark' ? '#20272d' : '#ff4b3a';
+    ctx.beginPath(); ctx.arc(g.head[0] - g.dx * r, g.head[1] - g.dy * r, r, 0, 7); ctx.fill();
+    if (a === 'dark') { ctx.strokeStyle = blink ? '#e157ff' : '#7a8790'; ctx.stroke(); }
+    if (s.zs1Until > S.t && blink) { ctx.fillStyle = '#fff'; const cx = g.head[0] + g.rx * 9 * u, cy = g.head[1] + g.ry * 9 * u; ctx.beginPath(); ctx.moveTo(cx, cy - 5 * u); ctx.lineTo(cx + 5 * u, cy + 4 * u); ctx.lineTo(cx - 5 * u, cy + 4 * u); ctx.fill(); }
+    const rt = S.routes.find(r => r.start === s.id && !r.dropped);
+    if (rt && rt.vlim < 50 && (a === 'Ks1' || a === 'Ks2')) { ctx.fillStyle = '#fff'; ctx.font = `700 ${10 * u}px Barlow,sans-serif`; ctx.fillText('6', g.head[0] - g.rx * 0 - g.dx * 22 * u, g.head[1] - g.dy * 22 * u); }
+    if (rt && rt.halt) { ctx.fillStyle = blink ? '#ffd23f' : 'transparent'; ctx.font = `700 ${10 * u}px Barlow,sans-serif`; ctx.fillText('⏱', g.head[0] - g.dx * 22 * u, g.head[1] - g.dy * 22 * u); }
+    ctx.fillStyle = s.auto ? '#7d8a94' : '#e8eef2'; ctx.font = `${s.auto ? 500 : 700} ${(s.auto ? 11 : 12.5) * u}px "Barlow Condensed",sans-serif`;
+    ctx.fillText(s.label, g.base[0] + g.rx * 11 * u, g.base[1] + g.ry * 11 * u);
+    const isStart = S.routeStart === s.id, isSel = S.sel && S.sel.type === 'sig' && S.sel.id === s.id;
+    if (isStart || isSel) { ctx.strokeStyle = isStart ? '#ffd23f' : '#5cb2ff'; ctx.lineWidth = 2 * u; ctx.beginPath(); ctx.arc(g.head[0], g.head[1], 11 * u, 0, 7); ctx.stroke(); }
+    if (S.routeStart && ROUTES[S.routeStart] && ROUTES[S.routeStart][s.id] && blink) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2 * u; ctx.setLineDash([3 * u, 3 * u]); ctx.beginPath(); ctx.arc(g.head[0], g.head[1], 12 * u, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
+  }
+  // Streckenbeschriftung
+  ctx.font = `700 ${14 * u}px "Barlow Condensed",sans-serif`; ctx.fillStyle = '#c8d3da'; ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left'; ctx.fillText('◂ nach Altstadt', 4, 238); ctx.fillText('von Altstadt ▸', 4, 272);
+  ctx.textAlign = 'right'; ctx.fillText('◂ von Bergheim', 1596, 238); ctx.fillText('nach Bergheim ▸', 1596, 272);
+  ctx.font = `700 ${12 * u}px "Barlow Condensed",sans-serif`; ctx.fillStyle = '#9fb0bc';
+  for (const k of [1, 2, 3, 4, 5]) { const y = nodes['T' + k + 'e'].y; ctx.fillText('Gleis ' + k, k === 5 ? 975 : 1012, y - 10 * u); }
+  ctx.font = `700 ${14 * u}px "Barlow Condensed",sans-serif`; ctx.fillStyle = '#c8d3da';
+  ctx.fillText('Seestadt (eingleisig) ⇄', 1594, 48);
+  ctx.font = `500 ${11.5 * u}px Barlow,sans-serif`; ctx.fillStyle = '#6f7f8c';
+  ctx.textAlign = 'left'; ctx.fillText('Selbstblock · 2 Blockabschnitte · Vmax 160', 4, 342);
+  ctx.textAlign = 'right'; ctx.fillText('Zugmeldeverfahren, Vmax 80 · 4,5 km', 1594, 92);
+  if (S.routeStart && ROUTES[S.routeStart] && ROUTES[S.routeStart].SE && blink) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * u; ctx.setLineDash([3 * u, 3 * u]); ctx.strokeRect(1420, 36, 178, 24); ctx.setLineDash([]); }
+  // Zugnummernfelder
+  ctx.font = `700 ${12 * u}px "Barlow Condensed",sans-serif`; ctx.textBaseline = 'middle';
+  for (const t of S.trains) {
+    const last = t.path[t.path.length - 1], e = edges[last.e];
+    const off = t.head - (pathLen(t) - e.len); const d = last.fwd ? off : e.len - off;
+    const p = ptAt(e, d);
+    const dl = delayMin(t); const txt = t.nr; const dtx = dl > 0 ? ' +' + dl : '';
+    const w1 = ctx.measureText(txt).width, w2 = ctx.measureText(dtx).width, bw = w1 + w2 + 10 * u, bh = 17 * u;
+    let bx = p[0] - bw / 2, by = p[1] - 22 * u - bh / 2;
+    bx = Math.max(2, Math.min(LW - bw - 2, bx)); by = Math.max(2, by);
+    t.box = [bx, by, bw, bh];
+    const sel = S.sel && S.sel.type === 'train' && S.sel.id === t.id;
+    ctx.fillStyle = '#0b1217'; ctx.fillRect(bx, by, bw, bh);
+    ctx.strokeStyle = sel ? '#5cb2ff' : SPEC[t.kind].cls === 'fv' ? '#d9e2e8' : SPEC[t.kind].cls === 'nv' ? '#b39528' : '#3d7fb3'; ctx.lineWidth = (sel ? 2 : 1) * u; ctx.strokeRect(bx, by, bw, bh);
+    ctx.textAlign = 'left'; ctx.fillStyle = '#f4f7f9'; ctx.fillText(txt, bx + 5 * u, by + bh / 2 + 0.5 * u);
+    if (dtx) { ctx.fillStyle = dl >= 6 ? '#ff6b5c' : dl >= 3 ? '#ffd23f' : '#3ddc68'; ctx.fillText(dtx, bx + 5 * u + w1, by + bh / 2 + 0.5 * u); }
+  }
+}
+function delayMin(t) {
+  const p = t.plan;
+  if (p.depDelay != null) return Math.max(0, Math.floor(p.depDelay));
+  if (t.state === 'dwell' || t.state === 'ready') { const ref = p.dep != null ? p.dep : p.arr; return Math.max(0, Math.floor((S.t - ref) / 60)); }
+  return Math.max(0, Math.floor(t.inDelay + t.waitAcc / 60));
+}
+
+/* ================================================================
+   Bedienung
+   ================================================================ */
+function hit(x, y) {
+  const u = 1 / VS;
+  for (const t of S.trains) if (t.box) { const [bx, by, bw, bh] = t.box; if (x >= bx && x <= bx + bw && y >= by && y <= by + bh) return { type: 'train', id: t.id }; }
+  let best = null, bd = 16 * u;
+  for (const s of Object.values(sig)) { const g = sigGeom(s); const d = Math.hypot(x - g.head[0], y - g.head[1]); if (d < bd) { bd = d; best = { type: 'sig', id: s.id }; } }
+  if (best) return best;
+  if (x > 1420 && y > 36 && y < 60) return { type: 'dest', id: 'SE' };
+  bd = 14 * u;
+  for (const w of Object.values(sw)) { const n = nodes[w.id]; const d = Math.hypot(x - n.x, y - n.y); if (d < bd) { bd = d; best = { type: 'sw', id: w.id }; } }
+  if (best) return best;
+  bd = 9 * u;
+  for (const e of Object.values(edges)) for (let i = 1; i < e.pts.length; i++) {
+    const [ax, ay] = e.pts[i - 1], [bx, by] = e.pts[i]; const l2 = (bx - ax) ** 2 + (by - ay) ** 2;
+    const k = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / (l2 || 1)));
+    const d = Math.hypot(x - (ax + k * (bx - ax)), y - (ay + k * (by - ay))); if (d < bd) { bd = d; best = { type: 'edge', id: e.id }; }
+  }
+  return best;
+}
+cv.addEventListener('click', ev => {
+  audioInit();
+  const r = cv.getBoundingClientRect(); const x = (ev.clientX - r.left) / VS, y = (ev.clientY - r.top) / VS;
+  const h = hit(x, y);
+  if (S.routeStart && h && (h.type === 'sig' || h.type === 'dest') && ROUTES[S.routeStart][h.id]) {
+    const st = S.routeStart; S.routeStart = null; setRoute(st, h.id); S.sel = { type: 'sig', id: st }; renderSel(); return;
+  }
+  S.routeStart = null;
+  if (!h || h.type === 'dest') { S.sel = null; renderSel(); return; }
+  S.sel = h;
+  if (h.type === 'sig' && !sig[h.id].auto && Object.keys(ROUTES[h.id] || {}).length && !S.routes.some(r => r.start === h.id && !r.dropped)) S.routeStart = h.id;
+  renderSel();
+});
+document.addEventListener('keydown', ev => {
+  if (ev.target.tagName === 'INPUT') { if (ev.key === 'Escape') ev.target.blur(); return; }
+  if (ev.key === 'Escape') { S.routeStart = null; S.sel = null; renderSel(); closeModal(); }
+  if (ev.key === ' ') { ev.preventDefault(); if (!S.ended && $('modal').hidden) { S.paused = !S.paused; setSpeedUi(); } }
+  const k = { '1': 1, '2': 2, '3': 4, '4': 8 }[ev.key]; if (k && !S.ended) { S.speed = k; S.paused = false; setSpeedUi(); }
+});
+$('speed').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-sp]'); if (!b || S.ended) return; audioInit();
+  const v = +b.dataset.sp; if (v === 0) S.paused = !S.paused; else { S.speed = v; S.paused = false; } setSpeedUi();
+});
+function setSpeedUi() { for (const b of document.querySelectorAll('[data-sp]')) { const v = +b.dataset.sp; b.classList.toggle('on', v === 0 ? S.paused : (!S.paused && S.speed === v)); } }
+$('cmdForm').addEventListener('submit', ev => {
+  ev.preventDefault(); const raw = $('cmd').value.trim().toUpperCase(); $('cmd').value = ''; if (!raw) return;
+  const tk = raw.split(/\s+/); const sid = x => { if (!x) return null; if (sig[x]) return x; const f = Object.values(sig).find(s => s.label.replace(/\s/g, '').toUpperCase() === x); return f ? f.id : null; };
+  const [c, a, b] = tk;
+  if (c === 'FRT' || c === 'FHT') { const s = sid(a); s ? cancelRoute(s) : note('Signal unbekannt.', 'warn'); }
+  else if (c === 'ERS' || c === 'ZS1') { const s = sid(a); s ? ersatz(s) : note('Signal unbekannt.', 'warn'); }
+  else if (c === 'WU') { sw[a] ? throwSwitch(a) : note('Weiche unbekannt.', 'warn'); }
+  else if (c === 'SP' || c === 'ESP') { sw[a] ? toggleBlock(a) : note('Weiche unbekannt.', 'warn'); }
+  else { const s = sid(c); const d = ['SE', 'SEESTADT', 'SS'].includes(a) ? 'SE' : sid(a); if (s && d) setRoute(s, d); else note('Eingabe nicht verstanden. Beispiel: „A N3“ oder „N1 SEESTADT“.', 'warn'); }
+  renderSel();
+});
+
+/* --- Auswahl-Panel --- */
+const ASP = { Hp0: 'Hp 0 – Halt', Ks1: 'Ks 1 – Fahrt', Ks2: 'Ks 2 – Halt erwarten', dark: 'dunkel (gestört) – gilt als Halt' };
+function btn(label, act, arg = '', cls = '', dis = false) { return `<button class="btn ${cls}" data-act="${act}" data-arg="${esc(arg)}"${dis ? ' disabled' : ''}>${esc(label)}</button>`; }
+function renderSel() {
+  const box = $('selbox'), sel = S.sel; let h = '';
+  if (!sel) {
+    h = `<h2>Bereit</h2><div class="sub">Startsignal anklicken (z. B. Einfahrsignal <b>A</b>), dann Zielsignal. Zugnummer anklicken für Zuginfo und Befehle, Weiche anklicken zum Umstellen/Sperren.</div>`;
+    const nxt = S.trains.filter(t => t.nextSig && aspect(sig[t.nextSig]) !== 'Ks1' && aspect(sig[t.nextSig]) !== 'Ks2' && t.nextSigDist < 3000).slice(0, 4);
+    if (nxt.length) h += `<div class="sub">Züge vor Halt zeigenden Signalen: ${nxt.map(t => `<b>${esc(t.nr)}</b> → ${esc(sig[t.nextSig].label)}`).join(' · ')}</div>`;
+  } else if (sel.type === 'sig') {
+    const s = sig[sel.id], a = aspect(s), r = S.routes.find(r => r.start === s.id && !r.dropped) || S.routes.find(r => r.start === s.id);
+    h = `<h2>Signal ${esc(s.label)}</h2><div class="sub">${esc(s.desc)}</div><dl class="kv"><dt>Signalbegriff</dt><dd>${ASP[a]}${s.zs1Until > S.t ? ' + Zs 1' : ''}</dd>`;
+    if (r) h += `<dt>Fahrstraße</dt><dd>${esc(s.label)} → ${esc(destName(r.dest))}${r.halt ? ' (wird aufgelöst, Zeitverschluss)' : r.dropped ? ' (befahren, löst auf)' : ''}</dd>`;
+    if (s.fault) h += `<dt>Störung</dt><dd class="bad">Lampenstörung${s.zs1Fault ? ', Ersatzsignal gestört' : ''}${s.repairAt ? ' – Techniker beauftragt' : ''}</dd>`;
+    h += '</dl><div class="acts">';
+    if (!s.auto) {
+      const dests = Object.keys(ROUTES[s.id] || {});
+      if (!r) for (const d of dests) h += btn('Fahrstraße → ' + destName(d), 'route', s.id + '|' + d, 'go');
+      if (r) h += btn(r.dropped ? 'Hilfsauflösung (FHT)' : 'Fahrstraße auflösen (FRT)', 'cancel', s.id, 'warn');
+      h += btn('Ersatzsignal Zs 1', 'zs1', s.id, 'warn');
+      if (s.fault && !s.repairAt) h += btn('Instandhaltung verständigen', 'tech', 'sig|' + s.id);
+    }
+    h += '</div>';
+  } else if (sel.type === 'sw') {
+    const w = sw[sel.id];
+    h = `<h2>Weiche ${esc(w.id)}</h2><div class="sub">Lage <b>${w.pos === 'straight' ? 'gerade (+)' : 'abzweigend (−)'}</b>${w.moving > S.t ? ' – läuft um' : ''}${swLocked(w) ? ' · in Fahrstraße verschlossen' : ''}${swOccupied(w) ? ' · besetzt' : ''}${w.blocked ? ' · gesperrt' : ''}</div>`;
+    if (w.fault) h += `<div class="sub bad">Weiche ohne Endlage${w.cranked ? ' – örtlich gesichert in Lage ' + (w.cranked === 'straight' ? '+' : '−') : ''}${w.crankAt ? ' – Mitarbeiter unterwegs' : ''}${w.repairAt ? ' – Instandhaltung verständigt' : ''}</div>`;
+    h += '<div class="acts">' + btn('Umstellen (WU)', 'wu', w.id, '', !!w.fault) + btn(w.blocked ? 'Entsperren' : 'Sperren (Einzelsperre)', 'sp', w.id);
+    if (w.fault && !w.repairAt) h += btn('Instandhaltung verständigen', 'tech', 'sw|' + w.id);
+    if (w.fault && !w.cranked && !w.crankAt) h += btn('Örtlich sichern in +', 'crank', w.id + '|straight', 'warn') + btn('Örtlich sichern in −', 'crank', w.id + '|div', 'warn');
+    h += '</div>';
+  } else if (sel.type === 'edge') {
+    const e = edges[sel.id]; const r = e.lock ? S.routes.find(x => x.id === e.lock) : null;
+    h = `<h2>${esc(e.name)}</h2><div class="sub">Länge ${e.len} m · Vmax ${Math.round(e.vbase * 3.6)} km/h</div><dl class="kv"><dt>Zustand</dt><dd>${e.fault ? '<span class="bad">Achszählerstörung (zeigt besetzt)</span>' : e.occ.length ? 'besetzt' : r ? 'in Fahrstraße ' + esc(sig[r.start].label) + ' → ' + esc(destName(r.dest)) : 'frei'}</dd></dl><div class="acts">`;
+    if (e.fault && !e.azUntil) h += btn('Achszählgrundstellung (AzGrT)', 'az', e.id, 'warn');
+    if (e.fault && !e.repairAt) h += btn('Instandhaltung verständigen', 'tech', 'edge|' + e.id);
+    if (e.azUntil) h += '<span class="hint">Grundstellung läuft …</span>';
+    h += '</div>';
+  } else if (sel.type === 'train') {
+    const t = S.trains.find(x => x.id === sel.id);
+    if (!t) { S.sel = null; return renderSel(); }
+    const p = t.plan, sp = t.spec;
+    const st = { run: t.v > 0.1 ? 'fährt' : 'steht', dwell: 'hält am Bahnsteig', ready: 'abfahrbereit', emerg: 'Zwangsbremsung', halted: 'steht nach Zwangsbremsung' }[t.state];
+    h = `<h2>${esc(t.nr)} <span class="${sp.cls}" style="font-size:15px">${esc(sp.name)}</span></h2><div class="sub">${esc(p.from)} → ${esc(p.to)} · ${sp.len} m · Vmax ${sp.v} km/h</div>
+    <dl class="kv"><dt>Plan Neudorf</dt><dd>Gleis ${p.track} · ${p.arr != null ? 'an ' + hhmm(p.arr) : ''} ${p.dep != null ? (p.stop ? 'ab ' : 'durch ') + hhmm(p.dep) : ''}${p.op ? ' (betrieblicher Halt / Überholung)' : ''}</dd>
+    <dt>Zustand</dt><dd>${st}, ${Math.round(t.v * 3.6)} km/h${t.sight ? ' · Fahrt auf Sicht' : ''}${t.befehlAt ? ' · Befehl wird diktiert' : ''}</dd>
+    <dt>Verspätung</dt><dd>${delayMin(t)} min</dd>
+    <dt>Nächstes Signal</dt><dd>${t.nextSig ? esc(sig[t.nextSig].label) + ' in ' + Math.round(t.nextSigDist) + ' m – ' + ASP[aspect(sig[t.nextSig])] : '–'}</dd></dl><div class="acts">`;
+    h += btn('Befehl 2 erteilen', 'b2', String(t.id), 'warn');
+    if (p.to === 'Seestadt' && S.line.state === 'free' && !S.line.offer) h += btn('In Seestadt anbieten', 'offer', p.nr, 'go');
+    h += '</div>';
+  }
+  if (box.dataset.h !== h) { box.innerHTML = h; box.dataset.h = h; }
+}
+$('selbox').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-act]'); if (!b) return;
+  const a = b.dataset.act, g = b.dataset.arg;
+  if (a === 'route') { const [s, d] = g.split('|'); S.routeStart = null; setRoute(s, d); }
+  if (a === 'cancel') cancelRoute(g);
+  if (a === 'zs1') ersatz(g);
+  if (a === 'tech') { const [k, id] = g.split('|'); callTech(k, id); }
+  if (a === 'wu') throwSwitch(g);
+  if (a === 'sp') toggleBlock(g);
+  if (a === 'crank') { const [id, pos] = g.split('|'); crank(id, pos); }
+  if (a === 'az') azgrt(g);
+  if (a === 'b2') { const t = S.trains.find(x => x.id === +g); if (t) befehl2(t); }
+  if (a === 'offer') { const p = S.plan.find(x => x.nr === g); if (p) offerOut(p); }
+  renderSel();
+});
+
+/* --- Zugmeldestelle Seestadt --- */
+function renderZm() {
+  const L = S.line;
+  const txt = { free: ['frei', '#3ddc68'], out_off: [`angeboten: ${L.p ? L.p.nr : ''} – warte auf Antwort`, '#ffd23f'], out_acc: [`${L.p ? L.p.nr : ''} angenommen – Ausfahrt N1 → Seestadt stellen`, '#3ddc68'], out_run: [`${L.p ? L.p.nr : ''} auf der Strecke nach Seestadt`, '#ff4b3a'], out_done: [`${L.p ? L.p.nr : ''} – warte auf Rückmeldung`, '#ffd23f'], in_acc: [`${L.p ? L.p.nr : ''} angenommen, Abfahrt Seestadt ca. ${L.p ? hhmm(L.p.spawnAt) : ''}`, '#ffd23f'], in_run: [`${L.p ? L.p.nr : ''} kommt aus Seestadt`, '#ff4b3a'], in_arr: [`${L.p ? L.p.nr : ''} angekommen – Rückmeldung geben!`, '#ffd23f'] }[L.state];
+  let h = `<h3>Strecke Nd – Seestadt <small>eingleisig · Zugmeldeverfahren</small></h3><div class="state"><span class="dot" style="background:${txt[1]}"></span><span>${esc(txt[0])}</span></div>`;
+  if (L.offer) h += `<div class="offer"><p><b>Fdl Seestadt:</b> „Wird ${esc(L.offer.nr)} angenommen?“</p><div class="acts" style="margin:0">${btn(`„${L.offer.nr} ja.“`, 'zmyes', '', 'go')}${btn('„Nein, warten Sie.“', 'zmno', '', 'danger')}</div></div>`;
+  if (L.state === 'in_arr') h += `<div class="acts">${btn(`Rückmelden: „Zug ${L.p.nr} in Neudorf“`, 'zmrueck', '', 'go')}</div>`;
+  const out = S.plan.find(p => p.to === 'Seestadt' && p.spawned && p.depDelay == null && !p.finished && S.trains.some(t => t.plan === p));
+  if (L.state === 'free' && !L.offer && out) h += `<div class="acts">${btn(`${out.nr} in Seestadt anbieten`, 'zmoffer', out.nr, 'go')}</div>`;
+  else if (L.state === 'free' && !L.offer) { const nx = S.plan.find(p => p.to === 'Seestadt' && !p.finished && p.depDelay == null); h += `<div class="sub" style="color:var(--mute);font-size:12.5px">Nächster Zug nach Seestadt: ${nx ? esc(nx.nr) + ' ab ' + hhmm(nx.dep) : '–'}</div>`; }
+  if ($('zm').dataset.h !== h) { $('zm').innerHTML = h; $('zm').dataset.h = h; }
+}
+$('zm').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-act]'); if (!b) return; audioInit();
+  if (b.dataset.act === 'zmyes') acceptIn(true);
+  if (b.dataset.act === 'zmno') acceptIn(false);
+  if (b.dataset.act === 'zmrueck') rueckmelden();
+  if (b.dataset.act === 'zmoffer') { const p = S.plan.find(x => x.nr === b.dataset.arg); if (p) offerOut(p); }
+  renderZm();
+});
+
+/* --- Fahrplan --- */
+function renderFp() {
+  const rows = S.plan.filter(p => { const k = (p.arr != null ? p.arr : p.dep) + (p.spawned ? 0 : Math.max(0, p.delay || 0)); const live = S.trains.some(t => t.plan === p); return live || (k > S.t - 12 * 60 && k < S.t + 70 * 60 && !p.finished) || (p.finished && k > S.t - 8 * 60); })
+    .sort((a, b) => (a.arr != null ? a.arr : a.dep) - (b.arr != null ? b.arr : b.dep));
+  $('fpBody').innerHTML = rows.map(p => {
+    const t = S.trains.find(x => x.plan === p); const cls = SPEC[p.kind].cls;
+    let d = t ? delayMin(t) : p.depDelay != null ? Math.max(0, Math.floor(p.depDelay)) : p.arrDelay != null ? Math.max(0, Math.floor(p.arrDelay)) : Math.max(0, Math.floor(p.delay / 60));
+    if (!t && !p.spawned && p.from !== 'Seestadt' && !p.announced) d = null;
+    const dc = d == null ? '' : d >= 6 ? 'late3' : d >= 3 ? 'late2' : 'late1';
+    const gl = p.trackAct && p.trackAct !== p.track ? `<span class="late2">${p.track}→${p.trackAct}</span>` : p.track;
+    const short = s => ({ Altstadt: 'Ast', Bergheim: 'Bgh', Seestadt: 'Sst', Neudorf: 'Nd' }[s] || s);
+    return `<tr class="${p.finished ? 'past' : t ? 'live' : ''}"><td class="zn ${cls}">${esc(p.nr)}</td><td>${short(p.from)} → ${short(p.to)}</td><td>${gl}</td><td>${p.arr != null && p.stop ? hhmm(p.arr) : ''}</td><td>${p.dep != null ? (p.stop ? '' : 'd ') + hhmm(p.dep) : ''}</td><td class="${dc}">${d == null ? '' : d > 0 ? '+' + d : '0'}</td><td>${esc(p.status)}</td></tr>`;
+  }).join('');
+  $('fpInfo').textContent = `${S.trains.length} Züge im Bereich`;
+}
+/* --- Meldungen --- */
+let logDirty = true;
+function log(src, text, cls = '') { S.log.unshift({ t: S.t, src, text, cls }); if (S.log.length > 120) S.log.pop(); logDirty = true; }
+function note(text, cls = '') { log('Stellwerk', text, cls); }
+function renderLog() { if (!logDirty) return; logDirty = false; $('logBox').innerHTML = S.log.map(m => `<div class="msg ${m.cls}"><time>${hhmm(m.t)}</time><b>${esc(m.src)}:</b> ${esc(m.text)}</div>`).join(''); }
+function score() { const s = S.stats; return Math.round(s.done * 10 + s.punct * 5 - s.caused * 2 - s.causedG * 0.5 - s.gleis * 3 - s.missed * 30 - s.zw * 4 - s.danger * 150); }
+function renderKpi() {
+  const s = S.stats; const pq = s.pax ? Math.round(100 * s.punct / s.pax) : 100;
+  $('kpis').innerHTML = `<span>Pünktlichkeit <b>${pq} %</b></span><span>verursachte Verspätung <b>${Math.round(s.caused)} min</b></span><span>Zählwerk <b>${s.zw}</b></span><span>gef. Ereignisse <b style="color:${s.danger ? 'var(--red)' : 'inherit'}">${s.danger}</b></span><span>Punkte <b>${score()}</b></span>`;
+}
+
+/* --- Dialoge --- */
+let modalCb = null;
+function ask(title, body, okLabel, cb) {
+  modalCb = cb; S.wasPaused = S.paused; S.paused = true; setSpeedUi();
+  $('modalCard').innerHTML = `<h2>${title}</h2>${body}<div class="acts">${btn('Abbrechen', 'mcancel')}${btn(okLabel, 'mok', '', 'warn')}</div>`;
+  $('modal').hidden = false;
+}
+function closeModal() { if ($('modal').hidden) return; $('modal').hidden = true; if (modalCb !== 'info') { S.paused = S.wasPaused; setSpeedUi(); } modalCb = null; }
+$('modal').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-act]'); if (!b) return; audioInit();
+  const a = b.dataset.act;
+  if (a === 'mok') { const cb = modalCb; $('modal').hidden = true; S.paused = S.wasPaused; setSpeedUi(); modalCb = null; if (typeof cb === 'function') cb(); renderSel(); }
+  if (a === 'mcancel') closeModal();
+  if (a === 'start') { $('modal').hidden = true; modalCb = null; S.paused = false; setSpeedUi(); }
+  if (a === 'again') { reset(); $('modal').hidden = true; modalCb = null; S.paused = false; setSpeedUi(); renderAll(); }
+});
+function helpHtml(first) {
+  return `<h2>Dienstanweisung Fdl Neudorf</h2>
+  <p>Sie sind Fahrdienstleiter im elektronischen Stellwerk Neudorf. Ihre Schicht läuft von <b>06:00 bis 09:00</b>. Bringen Sie alle Züge sicher und möglichst pünktlich durch den Bahnhof.</p>
+  <ul>
+   <li><b>Zugstraße einstellen:</b> Startsignal anklicken (gelber Ring), dann das blinkend markierte Zielsignal. Das Stellwerk prüft Freimeldung und Flankenschutz, stellt die Weichen und zeigt das Signal auf Fahrt (Ks 1 grün, Ks 2 gelb = „Halt erwarten“). Mit Zs 3 „6“ gilt 60 km/h über abzweigende Weichen.</li>
+   <li><b>Einfahrt:</b> Altstadt-Züge kommen am Einfahrsignal <b>A</b> an, Bergheim-Züge am <b>F</b>, Züge aus Seestadt am <b>G</b>. Ausfahrt Richtung Osten über die <b>N</b>-Signale, Richtung Westen über die <b>P</b>-Signale.</li>
+   <li><b>Fahrplan:</b> Halten Sie die Plangleise ein. Gleiswechsel kosten Punkte, Reisezüge in Gleis 5 (kein Bahnsteig) fallen aus. Güterzüge mit betrieblichem Halt warten im Überholgleis, bis der schnellere Zug vorbei ist – Sie dürfen sie aber auch früher fahren lassen.</li>
+   <li><b>Eingleisige Strecke Seestadt:</b> Zugmeldeverfahren. Ausfahrende Züge müssen Sie in Seestadt <b>anbieten</b>, bevor N1 → Seestadt eingestellt werden kann. Angebotene Züge aus Seestadt nehmen Sie an („ja“) und geben nach der Ankunft die <b>Rückmeldung</b>.</li>
+   <li><b>Störungen:</b> Achszähler, Weichen und Signale können ausfallen. Hilfsmittel: Ersatzsignal <b>Zs 1</b>, schriftlicher <b>Befehl 2</b>, <b>AzGrT</b>, Weiche <b>örtlich sichern</b>, Instandhaltung rufen. Hilfshandlungen sind zählpflichtig – und bei Fehlern drohen gefährliche Ereignisse.</li>
+   <li><b>Zeit:</b> Leertaste pausiert, Tasten 1–4 wählen 1×/2×/4×/8×.</li>
+  </ul>
+  <div class="acts">${first ? btn('Dienst beginnen', 'start', '', 'go') : btn('Schließen', 'mcancel')}</div>`;
+}
+$('helpBtn').addEventListener('click', () => { modalCb = 'help'; S.wasPaused = S.paused; S.paused = true; setSpeedUi(); $('modalCard').innerHTML = helpHtml(false); $('modal').hidden = false; });
+function showSummary() {
+  const s = S.stats, pq = s.pax ? Math.round(100 * s.punct / s.pax) : 100, sc = score();
+  const grade = s.danger ? 'Dienstenthebung bis zur Klärung der gefährlichen Ereignisse.' : sc > 280 ? 'Ausgezeichnete Schicht – vorbildliche Betriebsführung.' : sc > 180 ? 'Solide Schicht.' : 'Ausbaufähig – Fahrstraßen früher einstellen und vorausplanen.';
+  modalCb = 'info';
+  $('modalCard').innerHTML = `<h2>Schichtende 09:00</h2><p>${grade}</p><div class="sum"><div><b>${sc}</b>Punkte</div><div><b>${pq} %</b>Pünktlichkeit Reisezüge</div><div><b>${s.done}</b>Züge abgewickelt</div><div><b>${Math.round(s.caused)} min</b>verursachte Verspätung</div><div><b>${s.zw}</b>Zählwerk</div><div><b>${s.gleis}</b>Gleiswechsel</div><div><b>${s.missed}</b>ausgefallene Halte</div><div><b>${s.danger}</b>gefährliche Ereignisse</div></div><div class="acts">${btn('Neue Schicht', 'again', '', 'go')}</div>`;
+  $('modal').hidden = false;
+}
+
+/* --- Ton --- */
+let actx = null;
+function audioInit() { if (actx) return; try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { actx = null; } }
+function ding() { if (!actx) return; try { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = 880; g.gain.setValueAtTime(0.06, actx.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + 0.5); o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.5); } catch (e) {} }
+
+/* ================================================================
+   Hauptschleife
+   ================================================================ */
+let uiHold = false;
+document.addEventListener('pointerdown', e => { if (e.target.closest && e.target.closest('.btn')) uiHold = true; });
+document.addEventListener('pointerup', () => setTimeout(() => { uiHold = false; }, 80));
+function renderAll() { if (!uiHold) { renderSel(); renderZm(); } renderFp(); renderLog(); renderKpi(); }
+let lastT = performance.now(), uiAcc = 0;
+function frame(now) {
+  const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
+  blink = Math.floor(now / 450) % 2 === 0;
+  if (!S.paused) { let sim = dt * S.speed; while (sim > 0) { const h = Math.min(0.2, sim); simStep(h); sim -= h; } }
+  $('clock').textContent = hhmmss(S.t);
+  draw();
+  uiAcc += dt; if (uiAcc > 0.35) { uiAcc = 0; renderAll(); }
+  requestAnimationFrame(frame);
+}
+reset(); resize(); renderAll();
+$('modalCard').innerHTML = helpHtml(true); $('modal').hidden = false; modalCb = 'info';
+requestAnimationFrame(frame);
+window.NdGame = { get S() { return S; }, setRoute, simStep, sig, sw, edges, ROUTES, aspect, offerOut, acceptIn, rueckmelden };
+}
+</script>
+</body>
+</html>
