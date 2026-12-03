@@ -43,6 +43,18 @@ button{font:inherit;color:inherit}
 .cvwrap{overflow-x:auto;overflow-y:hidden;flex:none}
 canvas{display:block;touch-action:manipulation;cursor:pointer}
 .legend{display:flex;flex-wrap:wrap;gap:4px 16px;padding:6px 16px;color:var(--mute);font-size:12.5px;border-top:1px solid #141d23}
+.gtl{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 14px;padding:8px 16px;background:#121a20;border-top:1px solid #141d23}
+.gtl.tisch{background:linear-gradient(#b4b9ab,#a3a898);border-top:3px solid #6b7064;border-bottom:3px solid #6b7064;color:#161814}
+.gt{display:grid;justify-items:center;gap:2px;min-width:64px;text-align:center}
+.gt b{font:700 13px/1 "Barlow Condensed",sans-serif}
+.gt small{font:500 10.5px/1.1 Barlow,sans-serif;max-width:84px;color:inherit;opacity:.8}
+.zwk{font:700 13px/1 ui-monospace,"Courier New",monospace;background:#0b0c0a;color:#f1efe6;padding:3px 4px;border:2px solid #44483f;border-radius:2px;letter-spacing:1px;min-height:21px;min-width:44px}
+.zwk.off{visibility:hidden}
+.gtb{width:30px;height:30px;border-radius:50%;border:3px solid #141613;background:radial-gradient(circle at 35% 35%,#7a7e75,#2c2f2a);cursor:pointer;padding:0}
+.gtb.on{background:radial-gradient(circle at 35% 35%,#fff,#e0b72a);box-shadow:0 0 10px #ffd23f}
+.gtb.dummy{cursor:default;opacity:.35}
+.gtb:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.gtmsg{flex:1 1 220px;font-size:12.5px;align-self:center;opacity:.9}
 .legend i{display:inline-block;width:18px;height:4px;border-radius:2px;vertical-align:middle;margin-right:6px}
 .bedien{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:12px;padding:12px 16px 16px;border-top:1px solid var(--line);background:var(--panel);flex:1 0 auto}
 .selbox h2{margin:0 0 2px;font:700 19px/1.1 "Barlow Condensed",sans-serif}
@@ -123,7 +135,7 @@ tr.live td:first-child{box-shadow:inset 3px 0 0 var(--yellow)}
 <body>
 <div class="app">
  <header class="top">
-  <div class="brand"><h1>ESTW Neudorf (Nd)</h1><span>Fahrdienstleiter-Arbeitsplatz</span></div>
+  <div class="brand"><h1 id="brandT">ESTW Neudorf (Nd)</h1><span>Fahrdienstleiter-Arbeitsplatz</span></div>
   <div class="clock" id="clock">06:00:00</div>
   <div class="speed" id="speed">
    <button class="btn" data-sp="0" title="Pause (Leertaste)">⏸</button>
@@ -138,7 +150,17 @@ tr.live td:first-child{box-shadow:inset 3px 0 0 var(--yellow)}
  <main class="desk">
   <section class="lupe">
    <div class="cvwrap" id="cvwrap"><canvas id="cv" aria-label="Gleisbild Bahnhof Neudorf"></canvas></div>
-   <div class="legend">
+   <div class="gtl" id="gtl"></div>
+   <div class="legend" id="legT" hidden>
+    <span><i style="background:#6f7166"></i>frei (dunkel)</span>
+    <span><i style="background:#ffcc2e"></i>Fahrstraße festgelegt</span>
+    <span><i style="background:#fbf6e2"></i>Rangierstraße</span>
+    <span><i style="background:#c99a1c"></i>Durchrutschweg</span>
+    <span><i style="background:#ff3826"></i>besetzt (blinkend: Störung)</span>
+    <span><i style="background:repeating-linear-gradient(90deg,#c4221a 0 4px,#f4f1e6 4px 8px)"></i>Gleissperrung</span>
+    <span>Weichenlagemelder ○ weiß · Signaltaste ● neben dem Signal · Weichentaste ● an der Weiche · rote Kappe = gesperrt</span>
+   </div>
+   <div class="legend" id="legE">
     <span><i style="background:#8b98a3"></i>frei</span>
     <span><i style="background:#3ddc68"></i>Zugstraße eingestellt</span>
     <span><i style="background:#e6c34a"></i>Rangierstraße</span>
@@ -193,9 +215,10 @@ const OPTS = [
   ['hours', 'Schichtdauer', [[1, '1 Stunde', ''], [2, '2 Stunden', ''], [3, '3 Stunden', '']]],
   ['works', 'Baustellen & La', [[false, 'aus', ''], [true, 'an', 'Langsamfahrstellen, Gleissperrung']]],
   ['zl', 'Zuglenkung', [[false, 'aus', 'alles selbst stellen'], [true, 'an', 'Regelfahrstraßen automatisch']]],
+  ['desk', 'Stellpult', [['tisch', 'Stelltisch', 'Spurplan-Drucktasten (SpDrS 60)'], ['estw', 'ESTW-Monitor', 'Lupenbild am Bildschirm']]],
   ['show', 'Gleisbild', [[true, 'Zugpositionen', 'Züge eingezeichnet'], [false, 'nur Belegung', 'wie im echten ESTW']]],
 ];
-const CFG = { big: false, dens: 0, shunt: false, faults: 2, delay: 1, hours: 3, works: true, zl: false, show: true };
+const CFG = { big: false, dens: 0, shunt: false, faults: 2, delay: 1, hours: 3, works: true, zl: false, desk: 'tisch', show: true };
 try { const sv = JSON.parse(localStorage.getItem('nd-cfg') || '{}'); for (const [k, , vals] of OPTS) if (k in sv && vals.some(v => v[0] === sv[k])) CFG[k] = sv[k]; } catch (e) {}
 
 /* ================================================================
@@ -410,7 +433,7 @@ function reset() {
   S = { t: T_START, speed: 1, paused: true, trains: [], routes: [], nid: 1, rid: 1, log: [], ended: false,
     stats: { faults: 0, done: 0, pax: 0, punct: 0, caused: 0, causedG: 0, zw: 0, gleis: 0, missed: 0, danger: 0, shunts: 0, mbMiss: 0, bauLate: 0, vFail: 0 }, zlNext: 0, overlaps: [], las: [], bau: null, zmb: [],
     line: { state: 'free', p: null, train: null, offer: null, retryAt: 0, since: 0, reminded: false, answerAt: 0, rueckAt: 0 },
-    techFree: CFG.faults === 4 ? [0, 0, 0] : [0], jobs: [], faultNext: CFG.faults === 4 ? T_START + 45 : CFG.faults ? T_START + rnd(FAULT_IV[CFG.faults][0] * 0.6, FAULT_IV[CFG.faults][1] * 0.6) * 60 : Infinity };
+    zwc: { FHT: 0, ErsGT: 0, AzGrT: 0, Bef: 0 }, grp: null, techFree: CFG.faults === 4 ? [0, 0, 0] : [0], jobs: [], faultNext: CFG.faults === 4 ? T_START + 45 : CFG.faults ? T_START + rnd(FAULT_IV[CFG.faults][0] * 0.6, FAULT_IV[CFG.faults][1] * 0.6) * 60 : Infinity };
   for (const w of Object.values(sw)) Object.assign(w, { pos: 'straight', moving: 0, fault: false, cranked: null, blocked: false, crankAt: 0, crankPos: null, repairAt: 0 });
   for (const e of Object.values(edges)) Object.assign(e, { occ: [], lock: null, fault: null, azUntil: 0, repairAt: 0, closed: false });
   for (const s of Object.values(sig)) Object.assign(s, { zs1Until: 0, fault: false, zs1Fault: false, repairAt: 0 });
@@ -857,6 +880,7 @@ function findOverlap(dest, routeSw) {
   return r || { why: why || 'nicht frei' };
 }
 function setRoute(start, dest, quiet) {
+  S.grp = null;
   const cands = ROUTES[start] && ROUTES[start][dest];
   const nt = (m, c) => { if (!quiet) note(m, c); };
   if (!cands) { if (!quiet) note(`Keine Fahrstraße von ${sig[start] ? sig[start].label : start} nach ${destName(dest)}.`, 'warn'); return false; }
@@ -926,7 +950,7 @@ function cancelRoute(start) {
     `<p>Die Fahrstraße ab ${esc(sig[start].label)} hat sich nicht vollständig aufgelöst (Restabschnitte: ${stuck.map(e => esc(edges[e].name)).join(', ')}).</p><p>Vor der Hilfsauflösung prüfen: Ist der Zug vollständig vorbeigefahren und der Fahrweg frei? Die Handlung ist <b>zählpflichtig</b>.</p>`,
     'FHT ausführen (Zählwerk +1)', () => { releaseRoute(r); zw(`FHT Fahrstraße ab ${sig[start].label}`); });
 }
-function zw(what) { S.stats.zw++; log('Zählwerk', `${what} – Zählwerk ${S.stats.zw}, Eintrag im Arbeits- und Störungsbuch.`, 'warn'); }
+function zw(what) { S.stats.zw++; const k = /^FHT/.test(what) ? 'FHT' : /ErsGT|Ersatz/.test(what) ? 'ErsGT' : /^AzGrT/.test(what) ? 'AzGrT' : 'Bef'; S.zwc[k] = (S.zwc[k] || 0) + 1; log('Zählwerk', `${what} – Zählwerk ${S.stats.zw}, Eintrag im Arbeits- und Störungsbuch.`, 'warn'); }
 function fahrweg(startNode, firstEdge, maxD = 3000) {
   const out = []; let st = { e: firstEdge, fwd: edges[firstEdge].a === startNode }, d = 0;
   for (let i = 0; i < 30 && d < maxD; i++) {
@@ -1230,6 +1254,7 @@ function sigGeom(s) {
 }
 const COL = { free: '#8b98a3', lock: '#3ddc68', shunt: '#e6c34a', occ: '#ff4b3a', fault: '#e157ff', ov: '#1f7a3d', closed: '#e0782a' };
 function draw() {
+  if (CFG.desk === 'tisch') return drawTisch();
   const dpr = window.devicePixelRatio || 1, u = 1 / VS;
   ctx.setTransform(dpr * VS, 0, 0, dpr * VS, 0, 0);
   ctx.fillStyle = '#04070a'; ctx.fillRect(0, 0, LW, LH);
@@ -1343,6 +1368,158 @@ function draw() {
     if (dtx) { ctx.fillStyle = dl >= 6 ? '#ff6b5c' : dl >= 3 ? '#ffd23f' : '#3ddc68'; ctx.fillText(dtx, bx + 5 * u + w1, by + bh / 2 + 0.5 * u); }
   }
 }
+
+/* ================================================================
+   Stelltisch (Spurplan-Drucktastenstellwerk, Bauform SpDrS 60)
+   ================================================================ */
+const TC = { plate: '#aeb3a5', seam: 'rgba(52,56,48,.42)', hi: 'rgba(255,255,255,.28)', chan: '#2c2f2a', off: '#6f7166', yel: '#ffcc2e', wht: '#fbf6e2', red: '#ff3826', ov: '#c99a1c', ink: '#161814' };
+function plateText(txt, x, y, u, o = {}) {
+  ctx.font = `${o.w || 700} ${(o.size || 11) * u}px "Barlow Condensed",sans-serif`; ctx.textAlign = o.align || 'center'; ctx.textBaseline = 'middle';
+  const w = ctx.measureText(txt).width + 8 * u, h = (o.size || 11) * u + 5 * u;
+  let x0 = o.align === 'left' ? x : o.align === 'right' ? x - w : x - w / 2;
+  ctx.fillStyle = o.bg || '#141613'; ctx.fillRect(x0, y - h / 2, w, h);
+  ctx.fillStyle = o.fg || '#f1efe6'; ctx.fillText(txt, o.align === 'left' ? x + 4 * u : o.align === 'right' ? x - 4 * u : x, y + 0.5 * u);
+}
+function button(x, y, r, u, cap, lit) {
+  ctx.fillStyle = '#171915'; ctx.beginPath(); ctx.arc(x, y, r + 1.6 * u, 0, 7); ctx.fill();
+  const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
+  g.addColorStop(0, lit ? '#ffffff' : cap === 'red' ? '#e0544a' : '#6e726a'); g.addColorStop(1, lit ? '#d9d4bf' : cap === 'red' ? '#8e1d16' : '#30332e');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+}
+function lamp(x, y, r, col, u) {
+  ctx.fillStyle = '#0d0e0c'; ctx.beginPath(); ctx.arc(x, y, r + 1.4 * u, 0, 7); ctx.fill();
+  ctx.fillStyle = col || '#3a3c36'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  if (col) { ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.arc(x - r * 0.3, y - r * 0.3, r * 0.32, 0, 7); ctx.fill(); }
+}
+function drawTisch() {
+  const dpr = window.devicePixelRatio || 1, u = 1 / VS, T = 35;
+  ctx.setTransform(dpr * VS, 0, 0, dpr * VS, 0, 0);
+  ctx.fillStyle = TC.plate; ctx.fillRect(0, 0, LW, LH);
+  // Spurplanfelder
+  ctx.lineWidth = 1 * u;
+  for (let x = 17.5; x < LW; x += T) { ctx.strokeStyle = TC.seam; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, LH); ctx.stroke(); ctx.strokeStyle = TC.hi; ctx.beginPath(); ctx.moveTo(x + 1.2 * u, 0); ctx.lineTo(x + 1.2 * u, LH); ctx.stroke(); }
+  for (let y = 132.5 - T * 4; y < LH; y += T) { ctx.strokeStyle = TC.seam; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(LW, y); ctx.stroke(); ctx.strokeStyle = TC.hi; ctx.beginPath(); ctx.moveTo(0, y + 1.2 * u); ctx.lineTo(LW, y + 1.2 * u); ctx.stroke(); }
+  // Kopfschild
+  plateText('Stw Nd  ·  Fahrdienstleiter Neudorf', 800, 22, u, { size: 13 });
+  if (BIG) plateText('Abstellanlage', 362, 605, u, { align: 'right', size: 11 });
+  // Gleiskanal + Ausleuchtung
+  ctx.lineCap = 'butt';
+  for (const e of Object.values(edges)) {
+    const g0 = gapAt(e, e.a) * u, g1 = gapAt(e, e.b) * u, sc = e.len / e.drawLen, pts = subPts(e, g0 * sc, e.len - g1 * sc);
+    ctx.strokeStyle = TC.chan; ctx.lineWidth = 9 * u; ctx.setLineDash([]); poly(subPts(e, 0, e.len));
+    let col = TC.off;
+    if (e.fault) col = blink ? TC.red : TC.off; else if (e.occ.length) col = TC.red;
+    else if (e.lock) { const lr = S.routes.find(r => r.id === e.lock); col = lr && lr.shunt ? TC.wht : TC.yel; }
+    else if (ovOn(e.id)) col = TC.ov;
+    ctx.strokeStyle = col; ctx.lineWidth = 3.4 * u; ctx.setLineDash([9 * u, 2.5 * u]); poly(pts); ctx.setLineDash([]);
+    if (e.closed) { ctx.lineWidth = 6 * u; ctx.strokeStyle = '#f4f1e6'; ctx.setLineDash([6 * u, 6 * u]); poly(pts); ctx.strokeStyle = '#c4221a'; ctx.lineDashOffset = 6 * u; poly(pts); ctx.lineDashOffset = 0; ctx.setLineDash([]);
+      const m = ptAt(e, e.len / 2); plateText('Gleissperrung', m[0], m[1] - 15 * u, u, { bg: '#c4221a', size: 10 }); }
+    if (CFG.show) for (const o of e.occ) { const tr = S.trains.find(t => t.id === o.t); if (!tr) continue; ctx.strokeStyle = 'rgba(20,10,8,.75)'; ctx.lineWidth = 1.2 * u; poly(subPts(e, Math.max(o.lo, g0 * sc), Math.min(o.hi, e.len - g1 * sc))); }
+  }
+  // Prellböcke
+  for (const n of Object.values(nodes)) if (n.buffer) { ctx.fillStyle = TC.ink; ctx.fillRect(n.x - 5 * u, n.y - 9 * u, 4 * u, 18 * u);
+    if (S.routeStart && ROUTES[S.routeStart] && ROUTES[S.routeStart][n.id] && blink) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * u; ctx.strokeRect(n.x - 14 * u, n.y - 14 * u, 28 * u, 28 * u); } }
+  // La-Tafeln
+  for (const la of S.las) { const e = edges[la.edge], m = ptAt(e, e.len * (la.pre ? 0.62 : 0.5)); const bw = 20 * u, bh = 14 * u;
+    ctx.fillStyle = TC.ink; ctx.fillRect(m[0] - bw / 2 - 1.5 * u, m[1] - 24 * u - 1.5 * u, bw + 3 * u, bh + 3 * u);
+    ctx.fillStyle = la.pre || blink ? '#ffd21a' : '#8a6b10'; ctx.fillRect(m[0] - bw / 2, m[1] - 24 * u, bw, bh);
+    ctx.fillStyle = '#111'; ctx.font = `700 ${10.5 * u}px "Barlow Condensed",sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(Math.round(la.v * 3.6)), m[0], m[1] - 24 * u + bh / 2 + 0.5 * u); }
+  // Gleisschilder
+  for (const k of BIG ? [1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5]) { const a = nodes['T' + k + 'w'], b = nodes['T' + k + 'e']; plateText(String(k), (a.x + b.x) / 2, a.y - 15 * u, u, { size: 12 }); }
+  // Weichen: Weichentaste, Lagemelder
+  for (const w of Object.values(sw)) {
+    const n = nodes[w.id], act = edges[w.pos === 'straight' ? w.straight : w.div], other = act.a === w.id ? act.pts[1] : act.pts[act.pts.length - 2];
+    let dx = other[0] - n.x, dy = other[1] - n.y; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+    const lc = w.fault && !w.cranked ? (blink ? TC.red : null) : w.moving > S.t ? (blink ? TC.wht : null) : TC.wht;
+    lamp(n.x + dx * 16 * u, n.y + dy * 16 * u, 2.6 * u, lc, u);
+    const up = ['E1', 'W2', 'W3', 'E4', 'E5', 'W5', 'E8', 'X2'].includes(w.id), by = n.y + (up ? -17 : 17) * u;
+    button(n.x, by, 5 * u, u, w.blocked ? 'red' : null, false);
+    if (S.sel && S.sel.type === 'sw' && S.sel.id === w.id) { ctx.strokeStyle = '#1f5fbf'; ctx.lineWidth = 2 * u; ctx.beginPath(); ctx.arc(n.x, by, 9 * u, 0, 7); ctx.stroke(); }
+    plateText(w.id + (w.cranked ? ' ⚿' : ''), n.x + 9 * u, by, u, { align: 'left', size: 9.5, bg: '#f1efe6', fg: '#111' });
+  }
+  // Signale: Signalsymbol mit Meldelampen, Signaltaste
+  for (const s of Object.values(sig)) {
+    const g = sigGeom(s), a = aspect(s), r = (s.auto ? 3.2 : 4) * u;
+    ctx.strokeStyle = TC.ink; ctx.lineWidth = 2 * u;
+    ctx.beginPath(); ctx.moveTo(g.base[0] - g.rx * 5 * u, g.base[1] - g.ry * 5 * u); ctx.lineTo(g.base[0] + g.rx * 5 * u, g.base[1] + g.ry * 5 * u); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(g.base[0], g.base[1]); ctx.lineTo(g.head[0] + g.dx * r, g.head[1] + g.dy * r); ctx.stroke();
+    const hx = g.head[0] - g.dx * r, hy = g.head[1] - g.dy * r;
+    if (s.ls) {
+      ctx.fillStyle = '#0d0e0c'; ctx.fillRect(hx - r - 1.4 * u, hy - r - 1.4 * u, 2 * r + 2.8 * u, 2 * r + 2.8 * u);
+      ctx.fillStyle = a === 'Sh1' ? TC.wht : TC.red; ctx.fillRect(hx - r, hy - r, 2 * r, 2 * r);
+    } else {
+      const col = a === 'Ks1' ? '#3ee86c' : a === 'Ks2' ? '#ffd21a' : a === 'dark' ? (blink ? TC.red : null) : a === 'Sh1' ? TC.red : TC.red;
+      lamp(hx, hy, r, col, u);
+      if (a === 'Sh1') for (const k of [-1, 1]) lamp(hx + g.rx * k * 7 * u - g.dx * 6 * u, hy + g.ry * k * 7 * u - g.dy * 6 * u, 1.8 * u, TC.wht, u);
+      if (!s.auto) lamp(hx - g.dx * 12 * u, hy - g.dy * 12 * u, 1.9 * u, s.zs1Until > S.t ? (blink ? TC.wht : null) : null, u);
+    }
+    const rt = S.routes.find(r => r.start === s.id && !r.dropped);
+    if (rt && !rt.shunt && rt.vlim < 50 && (a === 'Ks1' || a === 'Ks2')) plateText('6', hx - g.dx * 24 * u, hy - g.dy * 24 * u, u, { size: 9, bg: '#f1efe6', fg: '#111' });
+    if (rt && rt.halt && blink) plateText('⏱', hx - g.dx * 24 * u, hy - g.dy * 24 * u, u, { size: 9 });
+    // Signaltaste (Start-/Zieltaste)
+    if (!s.auto) {
+      const isStart = S.routeStart === s.id, isTgt = S.routeStart && ROUTES[S.routeStart] && ROUTES[S.routeStart][s.id];
+      const bx = g.base[0] + g.rx * 9 * u - g.dx * 2 * u, byy = g.base[1] + g.ry * 9 * u - g.dy * 2 * u;
+      button(bx, byy, 4.2 * u, u, null, isStart || (isTgt && blink));
+    }
+    const isSel = S.sel && S.sel.type === 'sig' && S.sel.id === s.id;
+    if (isSel) { ctx.strokeStyle = '#1f5fbf'; ctx.lineWidth = 2 * u; ctx.beginPath(); ctx.arc(g.head[0], g.head[1], 12 * u, 0, 7); ctx.stroke(); }
+    const lx = g.base[0] + g.rx * (s.auto ? 12 : 19) * u, ly = g.base[1] + g.ry * (s.auto ? 12 : 19) * u;
+    if (s.auto) { ctx.fillStyle = TC.ink; ctx.font = `600 ${10 * u}px "Barlow Condensed",sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s.label, lx, ly); }
+    else plateText(s.label, lx, ly, u, { size: 10.5, bg: '#f1efe6', fg: '#111' });
+  }
+  // Streckenschilder
+  plateText('◂ nach Altstadt', 4, 246, u, { align: 'left', size: 12 }); plateText('von Altstadt ▸', 4, 266, u, { align: 'left', size: 12 });
+  plateText('◂ von Bergheim', 1596, 246, u, { align: 'right', size: 12 }); plateText('nach Bergheim ▸', 1596, 266, u, { align: 'right', size: 12 });
+  plateText('Seestadt (eingleisig) ⇄', 1596, 48, u, { align: 'right', size: 12 });
+  ctx.fillStyle = TC.ink; ctx.font = `500 ${10.5 * u}px Barlow,sans-serif`; ctx.textAlign = 'left'; ctx.fillText('Selbstblock · 2 Blockabschnitte', 4, 342);
+  ctx.textAlign = 'right'; ctx.fillText('Zugmeldeverfahren · Vmax 80 · 4,5 km', 1594, 92);
+  if (S.routeStart && ROUTES[S.routeStart] && ROUTES[S.routeStart].SE && blink) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * u; ctx.strokeRect(1420, 36, 178, 24); }
+  // Zugnummernmelder
+  ctx.font = `700 ${11.5 * u}px ui-monospace,"Courier New",monospace`; ctx.textBaseline = 'middle';
+  for (const t of S.trains) {
+    const last = t.path[t.path.length - 1], e = edges[last.e], off = t.head - (pathLen(t) - e.len), p = ptAt(e, last.fwd ? off : e.len - off);
+    const dl = delayMin(t), txt = t.nr.replace(/\s+/g, ' '), dtx = dl > 0 ? ' +' + dl : '';
+    const w1 = ctx.measureText(txt).width, w2 = ctx.measureText(dtx).width, bw = w1 + w2 + 10 * u, bh = 16 * u;
+    let bx = Math.max(2, Math.min(LW - bw - 2, p[0] - bw / 2)), by = Math.max(2, p[1] - 22 * u - bh / 2);
+    t.box = [bx, by, bw, bh];
+    const sel = S.sel && S.sel.type === 'train' && S.sel.id === t.id;
+    ctx.fillStyle = '#3b3e38'; ctx.fillRect(bx - 2 * u, by - 2 * u, bw + 4 * u, bh + 4 * u);
+    ctx.fillStyle = '#060705'; ctx.fillRect(bx, by, bw, bh);
+    if (sel) { ctx.strokeStyle = '#1f5fbf'; ctx.lineWidth = 2 * u; ctx.strokeRect(bx - 3 * u, by - 3 * u, bw + 6 * u, bh + 6 * u); }
+    ctx.textAlign = 'left'; ctx.fillStyle = '#ffae2e'; ctx.fillText(txt, bx + 5 * u, by + bh / 2 + 0.5 * u);
+    if (dtx) { ctx.fillStyle = dl >= 6 ? '#ff5a3c' : '#ffd86a'; ctx.fillText(dtx, bx + 5 * u + w1, by + bh / 2 + 0.5 * u); }
+  }
+}
+
+/* --- Gruppentastenleiste --- */
+const GT = [
+  ['FRT', 'FRT', 'Fahrstraßen-rücknahme', 'sig', null],
+  ['FHT', 'FHT', 'Fahrstraßen-hilfsauflösung', 'sig', 'FHT'],
+  ['ErsGT', 'ErsGT', 'Ersatzsignal', 'sig', 'ErsGT'],
+  ['WGT', 'WGT', 'Weichen umstellen', 'sw', null],
+  ['WSpT', 'WSpT', 'Weichen sperren / entsperren', 'sw', null],
+  ['AzGrT', 'AzGrT', 'Achszähl-grundstellung', 'edge', 'AzGrT'],
+];
+function renderGtl() {
+  const el = $('gtl'); el.classList.toggle('tisch', CFG.desk === 'tisch');
+  const cnt = k => String(S.zwc[k] || 0).padStart(4, '0');
+  let h = GT.map(([k, lab, txt, , z]) => `<div class="gt">${z ? `<span class="zwk" title="Zählwerk">${cnt(z)}</span>` : '<span class="zwk off"></span>'}<button class="gtb${S.grp === k ? ' on' : ''}" data-gt="${k}" aria-pressed="${S.grp === k}"></button><b>${lab}</b><small>${txt}</small></div>`).join('');
+  h += `<div class="gt"><span class="zwk" title="Zählwerk">${cnt('Bef')}</span><span class="gtb dummy"></span><b>Befehle</b><small>schriftliche Befehle</small></div>`;
+  h += `<div class="gtmsg">${S.grp ? `Gruppentaste <b>${S.grp}</b> gedrückt – jetzt ${{ sig: 'Signaltaste', sw: 'Weichentaste', edge: 'Gleisabschnitt' }[GT.find(g => g[0] === S.grp)[3]]} bedienen (Esc bricht ab).` : 'Gruppentaste drücken, dann Element anklicken. Fahrstraße: Starttaste, dann Zieltaste.'}</div>`;
+  if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; }
+}
+$('gtl').addEventListener('click', ev => { const b = ev.target.closest('[data-gt]'); if (!b) return; audioInit(); const k = b.dataset.gt; S.grp = S.grp === k ? null : k; S.routeStart = null; renderGtl(); });
+function grpAction(h) {
+  const g = GT.find(x => x[0] === S.grp); S.grp = null;
+  if (!h || h.type !== g[3]) { note(`Gruppentaste ${g[0]}: falsches Element – ${{ sig: 'Signaltaste', sw: 'Weichentaste', edge: 'Gleisabschnitt' }[g[3]]} erwartet.`, 'warn'); return; }
+  if (g[0] === 'FRT' || g[0] === 'FHT') cancelRoute(h.id);
+  if (g[0] === 'ErsGT') ersatz(h.id);
+  if (g[0] === 'WGT') throwSwitch(h.id);
+  if (g[0] === 'WSpT') toggleBlock(h.id);
+  if (g[0] === 'AzGrT') { if (edges[h.id].fault) azgrt(h.id); else note(`${edges[h.id].name}: keine Achszählerstörung – AzGrT nicht zulässig.`, 'warn'); }
+  S.sel = h;
+}
 function delayMin(t) {
   const p = t.plan;
   if (p.depDelay != null) return Math.max(0, Math.floor(p.depDelay));
@@ -1357,12 +1534,13 @@ function hit(x, y) {
   const u = 1 / VS;
   for (const t of S.trains) if (t.box) { const [bx, by, bw, bh] = t.box; if (x >= bx && x <= bx + bw && y >= by && y <= by + bh) return { type: 'train', id: t.id }; }
   let best = null, bd = 16 * u;
-  for (const s of Object.values(sig)) { const g = sigGeom(s); const d = Math.hypot(x - g.head[0], y - g.head[1]); if (d < bd) { bd = d; best = { type: 'sig', id: s.id }; } }
+  for (const s of Object.values(sig)) { const g = sigGeom(s); for (const [px, py] of [g.head, [g.base[0] + g.rx * 9 * u, g.base[1] + g.ry * 9 * u]]) { const d = Math.hypot(x - px, y - py); if (d < bd) { bd = d; best = { type: 'sig', id: s.id }; } } }
   if (best) return best;
   if (x > 1420 && y > 36 && y < 60) return { type: 'dest', id: 'SE' };
   if (BIG) for (const b of ['B21', 'B22']) if (Math.hypot(x - nodes[b].x, y - nodes[b].y) < 18 * u) return { type: 'dest', id: b };
   bd = 14 * u;
-  for (const w of Object.values(sw)) { const n = nodes[w.id]; const d = Math.hypot(x - n.x, y - n.y); if (d < bd) { bd = d; best = { type: 'sw', id: w.id }; } }
+  for (const w of Object.values(sw)) { const n = nodes[w.id]; const up = ['E1', 'W2', 'W3', 'E4', 'E5', 'W5', 'E8', 'X2'].includes(w.id);
+    for (const yy of CFG.desk === 'tisch' ? [n.y, n.y + (up ? -17 : 17) * u] : [n.y]) { const d = Math.hypot(x - n.x, y - yy); if (d < bd) { bd = d; best = { type: 'sw', id: w.id }; } } }
   if (best) return best;
   bd = 9 * u;
   for (const e of Object.values(edges)) for (let i = 1; i < e.pts.length; i++) {
@@ -1376,6 +1554,7 @@ cv.addEventListener('click', ev => {
   audioInit();
   const r = cv.getBoundingClientRect(); const x = (ev.clientX - r.left) / VS, y = (ev.clientY - r.top) / VS;
   const h = hit(x, y);
+  if (S.grp) { grpAction(h); renderGtl(); renderSel(); return; }
   if (S.routeStart && h && (h.type === 'sig' || h.type === 'dest') && ROUTES[S.routeStart][h.id]) {
     const st = S.routeStart; S.routeStart = null; setRoute(st, h.id); S.sel = { type: 'sig', id: st }; renderSel(); return;
   }
@@ -1387,7 +1566,7 @@ cv.addEventListener('click', ev => {
 });
 document.addEventListener('keydown', ev => {
   if (ev.target.tagName === 'INPUT') { if (ev.key === 'Escape') ev.target.blur(); return; }
-  if (ev.key === 'Escape') { S.routeStart = null; S.sel = null; renderSel(); closeModal(); }
+  if (ev.key === 'Escape') { S.grp = null; S.routeStart = null; S.sel = null; renderSel(); closeModal(); }
   if (ev.key === ' ') { ev.preventDefault(); if (!S.ended && $('modal').hidden) { S.paused = !S.paused; setSpeedUi(); } }
   const k = { '1': 1, '2': 2, '3': 4, '4': 8 }[ev.key]; if (k && !S.ended) { S.speed = k; S.paused = false; setSpeedUi(); }
 });
@@ -1577,6 +1756,7 @@ function helpHtml(first) {
   <p>Sie sind Fahrdienstleiter im elektronischen Stellwerk Neudorf. Ihre Schicht beginnt um <b>06:00</b> und endet um <b>${hhmm(T_END)}</b>. Bringen Sie alle Züge sicher und möglichst pünktlich durch den Bahnhof.</p>
   <ul>
    <li><b>Zugstraße einstellen:</b> Startsignal anklicken (gelber Ring), dann das blinkend markierte Zielsignal. Das Stellwerk prüft Freimeldung und Flankenschutz, stellt die Weichen und zeigt das Signal auf Fahrt (Ks 1 grün, Ks 2 gelb = „Halt erwarten“). Mit Zs 3 „6“ gilt 60 km/h über abzweigende Weichen.</li>
+   <li><b>Stelltisch:</b> Wie am Spurplan-Drucktastenstellwerk leuchtet eine festgelegte Fahrstraße gelb, eine Rangierstraße weiß, ein besetzter Abschnitt rot. Freie Gleise bleiben dunkel. Fahrstraße: Signaltaste am Start, dann am Ziel. Hilfshandlungen: erst die <b>Gruppentaste</b> unter dem Tisch (FRT, FHT, ErsGT, WGT, WSpT, AzGrT), dann die Signal- oder Weichentaste bzw. den Gleisabschnitt. Zählpflichtige Handlungen laufen auf den Zählwerken über den Tasten mit.</li>
    <li><b>Einfahrt:</b> Altstadt-Züge kommen am Einfahrsignal <b>A</b> an, Bergheim-Züge am <b>F</b>, Züge aus Seestadt am <b>G</b>. Ausfahrt Richtung Osten über die <b>N</b>-Signale, Richtung Westen über die <b>P</b>-Signale.</li>
    <li><b>Fahrplan:</b> Halten Sie die Plangleise ein. Gleiswechsel kosten Punkte, Reisezüge in Gleis 5 (kein Bahnsteig) fallen aus. Güterzüge mit betrieblichem Halt warten im Überholgleis, bis der schnellere Zug vorbei ist – Sie dürfen sie aber auch früher fahren lassen.</li>
    <li><b>Eingleisige Strecke Seestadt:</b> Zugmeldeverfahren. Ausfahrende Züge müssen Sie in Seestadt <b>anbieten</b>, bevor N1 → Seestadt eingestellt werden kann. Angebotene Züge aus Seestadt nehmen Sie an („ja“) und geben nach der Ankunft die <b>Rückmeldung</b>.</li>
@@ -1645,7 +1825,9 @@ $('bau').addEventListener('click', ev => {
   if (b.dataset.act === 'labef') { const t = S.trains.find(x => x.id === +b.dataset.arg); if (t) laBefehl(t); }
   renderBau();
 });
-function renderAll() { if (!uiHold) { renderSel(); renderZm(); renderRq(); renderBau(); } renderFp(); renderLog(); renderKpi(); }
+function renderAll() { if (!uiHold) { renderSel(); renderZm(); renderRq(); renderBau(); renderGtl(); }
+  $('brandT').textContent = CFG.desk === 'tisch' ? 'Stw Neudorf (Nd)' : 'ESTW Neudorf (Nd)';
+  $('legE').hidden = CFG.desk === 'tisch'; $('legT').hidden = CFG.desk !== 'tisch'; renderFp(); renderLog(); renderKpi(); }
 let lastT = performance.now(), uiAcc = 0;
 function frame(now) {
   const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;

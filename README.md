@@ -17,6 +17,7 @@ und lenken eine Frühschicht (06:00–09:00) mit rund 40 Zügen.
 | Schichtdauer | 1 · 2 · 3 Stunden |
 | Baustellen & La | aus · an (Langsamfahrstellen, Gleissperrung für Bauarbeiten) |
 | Zuglenkung | aus · an (Regelfahrstraßen ins Plangleis automatisch) |
+| Stellpult | Stelltisch (Spurplan-Drucktastenstellwerk SpDrS 60 mit Gruppentasten und Zählwerken) · ESTW-Monitor (Lupenbild) |
 | Gleisbild | Zugpositionen einzeichnen · nur Gleisbelegung wie im ESTW |
 
 Die Auswahl wird im Browser gespeichert.
