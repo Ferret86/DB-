@@ -188,7 +188,7 @@ const OPTS = [
   ['big', 'Bahnhof', [[false, 'Neudorf', '5 Gleise'], [true, 'Neudorf Hbf', '6 Gleise + Abstellanlage']]],
   ['dens', 'Fahrplandichte', [[0, 'normal', 'ca. 13 Züge/h'], [1, 'dicht', 'ca. 17 Züge/h'], [2, 'sehr dicht', 'ca. 21 Züge/h']]],
   ['shunt', 'Rangierfahrten', [[false, 'aus', ''], [true, 'an', 'Abstellen / Bereitstellen (nur Hbf)']]],
-  ['faults', 'Störungen', [[0, 'keine', ''], [1, 'selten', ''], [2, 'normal', ''], [3, 'häufig', '']]],
+  ['faults', 'Störungen', [[0, 'keine', ''], [1, 'selten', ''], [2, 'normal', ''], [3, 'häufig', ''], [4, 'Störungsschicht', 'sehr viele, auch auf der Strecke']]],
   ['delay', 'Verspätungen', [[0.5, 'gering', ''], [1, 'normal', ''], [1.8, 'hoch', '']]],
   ['hours', 'Schichtdauer', [[1, '1 Stunde', ''], [2, '2 Stunden', ''], [3, '3 Stunden', '']]],
   ['works', 'Baustellen & La', [[false, 'aus', ''], [true, 'an', 'Langsamfahrstellen, Gleissperrung']]],
@@ -404,13 +404,13 @@ function sampleDelay(kind) {
   if (r < 0.85) return Math.round(rnd(2, 6) * 60 * f);
   return Math.round(rnd(6, 13) * 60 * f);
 }
-const FAULT_IV = [null, [35, 50], [16, 28], [8, 15]], FAULT_MAX = [0, 1, 2, 3];
+const FAULT_IV = [null, [35, 50], [16, 28], [8, 15], [3, 6]], FAULT_MAX = [0, 1, 2, 3, 6];
 function runtimeIn(p) { const sp = SPEC[p.kind], v = sp.v / 3.6; const D = p.from === 'Seestadt' ? 4700 : 4400; return D / v + (p.stop ? v / (2 * sp.dec * 0.8) + 12 : 0) + 15; }
 function reset() {
   S = { t: T_START, speed: 1, paused: true, trains: [], routes: [], nid: 1, rid: 1, log: [], ended: false,
-    stats: { done: 0, pax: 0, punct: 0, caused: 0, causedG: 0, zw: 0, gleis: 0, missed: 0, danger: 0, shunts: 0, mbMiss: 0, bauLate: 0, vFail: 0 }, zlNext: 0, overlaps: [], las: [], bau: null, zmb: [],
+    stats: { faults: 0, done: 0, pax: 0, punct: 0, caused: 0, causedG: 0, zw: 0, gleis: 0, missed: 0, danger: 0, shunts: 0, mbMiss: 0, bauLate: 0, vFail: 0 }, zlNext: 0, overlaps: [], las: [], bau: null, zmb: [],
     line: { state: 'free', p: null, train: null, offer: null, retryAt: 0, since: 0, reminded: false, answerAt: 0, rueckAt: 0 },
-    techFree: 0, jobs: [], faultNext: CFG.faults ? T_START + rnd(FAULT_IV[CFG.faults][0] * 0.6, FAULT_IV[CFG.faults][1] * 0.6) * 60 : Infinity };
+    techFree: CFG.faults === 4 ? [0, 0, 0] : [0], jobs: [], faultNext: CFG.faults === 4 ? T_START + 45 : CFG.faults ? T_START + rnd(FAULT_IV[CFG.faults][0] * 0.6, FAULT_IV[CFG.faults][1] * 0.6) * 60 : Infinity };
   for (const w of Object.values(sw)) Object.assign(w, { pos: 'straight', moving: 0, fault: false, cranked: null, blocked: false, crankAt: 0, crankPos: null, repairAt: 0 });
   for (const e of Object.values(edges)) Object.assign(e, { occ: [], lock: null, fault: null, azUntil: 0, repairAt: 0, closed: false });
   for (const s of Object.values(sig)) Object.assign(s, { zs1Until: 0, fault: false, zs1Fault: false, repairAt: 0 });
@@ -432,6 +432,7 @@ function reset() {
   const r = S.plan.find(p => p.nr === 'RB 31650'); const tr = makeTrain(r, 'G1', true, edges.G1.len - 330);
   tr.state = 'dwell'; tr.readyAt = r.dep; tr.stoppedAt.add('G1'); r.spawned = true; r.trackAct = 1; r.status = 'Gleis 1';
   if (S.bau) log('Bauüberwachung', `Bauarbeiten heute: Gleis ${S.bau.track} wird von ${hhmm(S.bau.start)} bis ca. ${hhmm(S.bau.start + S.bau.dur)} gesperrt (Betra). Zugfahrten in Gleis ${S.bau.track} vorher umdisponieren.`, 'warn');
+  if (CFG.faults === 4) log('System', 'Störungsschicht: Die Instandhaltung meldet eine Häufung von Störungen im Stellwerksbereich und auf der Strecke. Rechnen Sie mit gestörten Weichen, Signalen und Achszählern – auch mehreren gleichzeitig.', 'err');
   if (CFG.works) log('System', 'La-Verzeichnis: La 70 km/h auf der Strecke Bergheim → Neudorf (vor Einfahrsignal F), allen Tf bekannt.', '');
   const pk = S.plan.find(p => p.parked);
   if (pk) { const t = makeTrain(pk, pk.parked, false, edges[pk.parked].len - 8); t.state = 'parked'; t.nextNr = pk.nr; t.couple = pk.couple || null; pk.spawned = true; pk.status = 'abgestellt Gl 22'; }
@@ -985,8 +986,9 @@ function toggleBlock(id) { const w = sw[id]; w.blocked = !w.blocked; note(`Weich
 function callTech(kind, id) {
   const obj = kind === 'sw' ? sw[id] : kind === 'sig' ? sig[id] : edges[id];
   if (obj.repairAt) { note('Instandhaltung ist bereits verständigt.', 'warn'); return; }
-  const arrive = Math.max(S.t, S.techFree) + rnd(7, 13) * 60, done = arrive + rnd(3, 6) * 60;
-  S.techFree = done; obj.repairAt = done;
+  const k = S.techFree.indexOf(Math.min(...S.techFree));
+  const arrive = Math.max(S.t, S.techFree[k]) + rnd(7, 13) * 60, done = arrive + rnd(3, 6) * 60;
+  S.techFree[k] = done; obj.repairAt = done;
   S.jobs.push({ kind, id, at: done });
   const nm = kind === 'sw' ? 'Weiche ' + id : kind === 'sig' ? 'Signal ' + obj.label : obj.name;
   log('Instandhaltung', `Störung ${nm} aufgenommen. Techniker vor Ort ca. ${hhmm(arrive)}, Entstörung voraussichtlich ${hhmm(done)}.`, 'tf');
@@ -1097,19 +1099,20 @@ function faultTick() {
   S.faultNext = S.t + rnd(FAULT_IV[CFG.faults][0], FAULT_IV[CFG.faults][1]) * 60;
   const active = Object.values(sw).filter(w => w.fault).length + Object.values(sig).filter(s => s.fault).length + Object.values(edges).filter(e => e.fault).length;
   if (active >= FAULT_MAX[CFG.faults]) return;
+  const heavy = CFG.faults === 4;
   const r = Math.random();
   if (r < 0.38) {
-    const c = Object.values(edges).filter(e => !e.line && !e.occ.length && !e.lock && !e.fault);
+    const c = Object.values(edges).filter(e => (!e.line || (heavy && !['lWin2', 'lEin2', 'lS'].includes(e.id))) && !e.occ.length && !e.lock && !e.fault && !e.closed);
     if (!c.length) return; const e = c[Math.floor(Math.random() * c.length)]; e.fault = 'az';
-    log('System', `Störung: Achszählabschnitt ${e.name} zeigt „besetzt“ ohne Zug (Achszählerstörung).`, 'err'); ding();
+    S.stats.faults++; log('System', `Störung: Achszählabschnitt ${e.name} zeigt „besetzt“ ohne Zug (Achszählerstörung).`, 'err'); ding();
   } else if (r < 0.72) {
     const c = Object.values(sw).filter(w => !w.fault && !swLocked(w) && !swOccupied(w));
     if (!c.length) return; const w = c[Math.floor(Math.random() * c.length)]; w.fault = true;
-    log('System', `Störung: Weiche ${w.id} ohne Endlage (Weichenstörung).`, 'err'); ding();
+    S.stats.faults++; log('System', `Störung: Weiche ${w.id} ohne Endlage (Weichenstörung).`, 'err'); ding();
   } else {
-    const c = Object.values(sig).filter(s => !s.auto && !s.ls && !s.fault && !S.routes.some(r => r.start === s.id));
-    if (!c.length) return; const s = c[Math.floor(Math.random() * c.length)]; s.fault = true; s.zs1Fault = Math.random() < 0.35;
-    log('System', `Störung: Signal ${s.label} gestört (Lampenstörung, Signal dunkel)${s.zs1Fault ? ' – Ersatzsignal ebenfalls gestört' : ''}.`, 'err'); ding();
+    const c = Object.values(sig).filter(s => (!s.auto || heavy) && !s.ls && !s.fault && !S.routes.some(r => r.start === s.id));
+    if (!c.length) return; const s = c[Math.floor(Math.random() * c.length)]; s.fault = true; s.zs1Fault = !s.auto && Math.random() < (heavy ? 0.5 : 0.35);
+    S.stats.faults++; log('System', `Störung: Signal ${s.label} gestört (Lampenstörung, Signal dunkel)${s.zs1Fault ? ' – Ersatzsignal ebenfalls gestört' : ''}.`, 'err'); ding();
   }
 }
 function worksTick() {
@@ -1427,8 +1430,8 @@ function renderSel() {
       if (!r) for (const d of dests) { const sh = ROUTES[s.id][d][0].shunt; h += btn((sh ? 'Rangierstraße → ' : 'Fahrstraße → ') + destName(d), 'route', s.id + '|' + d, sh ? 'warn' : 'go'); }
       if (r) h += btn(r.dropped ? 'Hilfsauflösung (FHT)' : 'Fahrstraße auflösen (FRT)', 'cancel', s.id, 'warn');
       h += btn('Ersatzsignal Zs 1', 'zs1', s.id, 'warn');
-      if (s.fault && !s.repairAt) h += btn('Instandhaltung verständigen', 'tech', 'sig|' + s.id);
     }
+    if (s.fault && !s.repairAt) h += btn('Instandhaltung verständigen', 'tech', 'sig|' + s.id);
     h += '</div>';
   } else if (sel.type === 'sw') {
     const w = sw[sel.id];
@@ -1582,7 +1585,7 @@ function helpHtml(first) {
    <li><b>Baustellen & Langsamfahrstellen:</b> Der Technisch Berechtigte bittet um die <b>Sperrung eines Gleises</b> – sperren Sie es pünktlich, sobald es frei ist, und heben Sie die Sperre nach Arbeitsende wieder auf. Wird unterwegs eine neue <b>Langsamfahrstelle</b> gemeldet, müssen alle Züge in diese Richtung <b>stehend</b> per schriftlichem Befehl verständigt werden, bevor Sie das Ausfahrsignal stellen. Fährt ein Zug unverständigt hinein, ist das ein gefährliches Ereignis.</li>
    <li><b>Rangierfahrten (Neudorf Hbf):</b> Endende RE in Gleis 6 werden in die Abstellanlage (Gleis 21/22) gefahren und später wieder bereitgestellt. Der Triebfahrzeugführer meldet die Rangierfahrt an; Sie stellen eine <b>Rangierstraße</b> (gelb) vom Signal P6 bzw. Ls 21/22. Signale zeigen dann Sh 1, gefahren wird mit max. 25 km/h. Vor der Abfahrt des RE 4510 wird eine <b>Verstärkung</b> aus Gleis 22 an den Zug in Gleis 6 gekuppelt – eine Rangierfahrt in das besetzte Gleis. Ohne Verstärkung fährt der Zug überfüllt.</li>
    <li><b>Zuglenkung (optional):</b> stellt Regelfahrstraßen ins Plangleis automatisch, sobald ein Zug sich nähert – Sie greifen bei Abweichungen ein. Zugmeldungen, Rangieren und Störungen bleiben Ihre Aufgabe.</li>
-   <li><b>Störungen:</b> Achszähler, Weichen und Signale können ausfallen. Hilfsmittel: Ersatzsignal <b>Zs 1</b>, schriftlicher <b>Befehl 1</b>, <b>AzGrT</b>, Weiche <b>örtlich sichern</b>, Instandhaltung rufen. Hilfshandlungen sind zählpflichtig – und bei Fehlern drohen gefährliche Ereignisse.</li>
+   <li><b>Störungen:</b> Achszähler, Weichen und Signale können ausfallen. Hilfsmittel: Ersatzsignal <b>Zs 1</b>, schriftlicher <b>Befehl 1</b>, <b>AzGrT</b>, Weiche <b>örtlich sichern</b>, Instandhaltung rufen. Hilfshandlungen sind zählpflichtig – und bei Fehlern drohen gefährliche Ereignisse. In der <b>Störungsschicht</b> fällt alle 3–6 Minuten etwas aus, bis zu sechs Störungen gleichzeitig – auch Selbstblocksignale und Blockabschnitte auf der Strecke. Drei Entstörtrupps sind im Einsatz.</li>
    <li><b>Zeit:</b> Leertaste pausiert, Tasten 1–4 wählen 1×/2×/4×/8×.</li>
   </ul>
   <div class="acts">${first ? btn('Zurück zu den Einstellungen', 'sback') + btn('Dienst beginnen', 'start', '', 'go') : btn('Schließen', 'mcancel')}</div>`;
@@ -1592,7 +1595,7 @@ function showSummary() {
   const s = S.stats, pq = s.pax ? Math.round(100 * s.punct / s.pax) : 100, sc = score();
   const grade = s.danger ? 'Dienstenthebung bis zur Klärung der gefährlichen Ereignisse.' : sc > 280 ? 'Ausgezeichnete Schicht – vorbildliche Betriebsführung.' : sc > 180 ? 'Solide Schicht.' : 'Ausbaufähig – Fahrstraßen früher einstellen und vorausplanen.';
   modalCb = 'info';
-  $('modalCard').innerHTML = `<h2>Schichtende ${hhmm(T_END)}</h2><p style="color:var(--mute)">${esc(OPTS.map(([k, l, v]) => l + ': ' + v.find(x => x[0] === CFG[k])[1]).join(' · '))}</p><p>${grade}</p><div class="sum"><div><b>${sc}</b>Punkte</div><div><b>${pq} %</b>Pünktlichkeit Reisezüge</div><div><b>${s.done}</b>Züge abgewickelt</div><div><b>${Math.round(s.caused)} min</b>verursachte Verspätung</div><div><b>${s.zw}</b>Zählwerk</div><div><b>${s.gleis}</b>Gleiswechsel</div><div><b>${s.missed}</b>ausgefallene Halte</div><div><b>${s.danger}</b>gefährliche Ereignisse</div>${CFG.shunt ? `<div><b>${s.shunts}</b>Rangierfahrten</div>` : ''}<div><b>${s.mbMiss}</b>Zugmeldebuch-Mängel</div>${CFG.works ? `<div><b>${s.bauLate}</b>verspätete Gleissperrung</div>` : ''}${CFG.big && CFG.shunt ? `<div><b>${s.vFail}</b>Verstärkung ausgefallen</div>` : ''}</div><div class="acts">${btn('Neue Schicht', 'again', '', 'go')}</div>`;
+  $('modalCard').innerHTML = `<h2>Schichtende ${hhmm(T_END)}</h2><p style="color:var(--mute)">${esc(OPTS.map(([k, l, v]) => l + ': ' + v.find(x => x[0] === CFG[k])[1]).join(' · '))}</p><p>${grade}</p><div class="sum"><div><b>${sc}</b>Punkte</div><div><b>${pq} %</b>Pünktlichkeit Reisezüge</div><div><b>${s.done}</b>Züge abgewickelt</div><div><b>${Math.round(s.caused)} min</b>verursachte Verspätung</div><div><b>${s.zw}</b>Zählwerk</div><div><b>${s.gleis}</b>Gleiswechsel</div><div><b>${s.missed}</b>ausgefallene Halte</div><div><b>${s.danger}</b>gefährliche Ereignisse</div>${CFG.faults ? `<div><b>${s.faults}</b>Störungen</div>` : ''}${CFG.shunt ? `<div><b>${s.shunts}</b>Rangierfahrten</div>` : ''}<div><b>${s.mbMiss}</b>Zugmeldebuch-Mängel</div>${CFG.works ? `<div><b>${s.bauLate}</b>verspätete Gleissperrung</div>` : ''}${CFG.big && CFG.shunt ? `<div><b>${s.vFail}</b>Verstärkung ausgefallen</div>` : ''}</div><div class="acts">${btn('Neue Schicht', 'again', '', 'go')}</div>`;
   $('modal').hidden = false;
 }
 
@@ -1656,7 +1659,7 @@ function frame(now) {
 buildWorld(CFG.big); buildTT(CFG); reset(); resize(); renderAll();
 showSettings();
 requestAnimationFrame(frame);
-window.NdGame = { get S() { return S; }, CFG, startGame, nodes, setRoute, simStep, sig, sw, edges, ROUTES, aspect, offerOut, acceptIn, rueckmelden, abmelden, zmbEnter, laGive, laFor, bauClose, bauOpen };
+window.NdGame = { get S() { return S; }, CFG, startGame, nodes, setRoute, simStep, sig, sw, edges, ROUTES, aspect, offerOut, acceptIn, rueckmelden, abmelden, zmbEnter, laGive, laFor, bauClose, bauOpen, callTech, look };
 }
 </script>
 </body>

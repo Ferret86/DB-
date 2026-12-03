@@ -12,7 +12,7 @@ und lenken eine Frühschicht (06:00–09:00) mit rund 40 Zügen.
 | Bahnhof | Neudorf (5 Gleise) · Neudorf Hbf (6 Gleise + Abstellanlage mit Gleis 21/22) |
 | Fahrplandichte | normal (ca. 13 Züge/h) · dicht (ca. 17) · sehr dicht (ca. 21) |
 | Rangierfahrten | aus · an (endende RE abstellen und wieder bereitstellen, Verstärkung kuppeln, nur Hbf) |
-| Störungen | keine · selten · normal · häufig |
+| Störungen | keine · selten · normal · häufig · Störungsschicht (alle 3–6 min, bis zu 6 gleichzeitig, auch auf der Strecke) |
 | Verspätungen | gering · normal · hoch |
 | Schichtdauer | 1 · 2 · 3 Stunden |
 | Baustellen & La | aus · an (Langsamfahrstellen, Gleissperrung für Bauarbeiten) |
