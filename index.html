@@ -58,8 +58,14 @@ canvas{display:block;touch-action:manipulation;cursor:pointer}
 .side section{border-bottom:1px solid var(--line);padding:10px 14px}
 .side h3{margin:0 0 6px;font:700 16px/1.2 "Barlow Condensed",sans-serif;display:flex;justify-content:space-between;gap:8px}
 .side h3 small{font:500 12.5px Barlow,sans-serif;color:var(--mute)}
-#zm .state{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.side .state{display:flex;align-items:center;gap:8px;margin-bottom:6px}
 .dot{width:10px;height:10px;border-radius:50%;flex:none}
+.btn.sm{min-height:24px;padding:1px 6px;font-size:12px}
+.zmb{margin-top:8px;font-size:12.5px}
+.zmbh{color:var(--mute);margin-bottom:2px;display:flex;justify-content:space-between}
+.zmb table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.zmb th{color:var(--mute);font-weight:500;text-align:left;padding:1px 3px}
+.zmb td{padding:1px 3px;border-top:1px solid #1a242b;white-space:nowrap}
 .offer{background:#2a2307;border:1px solid #7a6210;border-radius:6px;padding:8px 10px;margin:6px 0}
 .offer p{margin:0 0 6px}
 .fp{flex:1 1 auto;min-height:140px;overflow:auto}
@@ -138,6 +144,9 @@ tr.live td:first-child{box-shadow:inset 3px 0 0 var(--yellow)}
     <span><i style="background:#e6c34a"></i>Rangierstraße</span>
     <span><i style="background:#ff4b3a"></i>besetzt</span>
     <span><i style="background:#e157ff"></i>gestört</span>
+    <span><i style="background:#1f7a3d"></i>Durchrutschweg</span>
+    <span><i style="background:#e0782a"></i>gesperrt (Bau)</span>
+    <span><b style="background:#ffd23f;color:#111;padding:0 3px;font-size:11px">40</b> Langsamfahrstelle</span>
     <span>Signal: <b style="color:#ff4b3a">●</b> Hp 0 · <b style="color:#3ddc68">●</b> Ks 1 · <b style="color:#ffd23f">●</b> Ks 2 · <b style="color:#fff">▲</b> Zs 1</span>
    </div>
    <div class="bedien">
@@ -152,6 +161,7 @@ tr.live td:first-child{box-shadow:inset 3px 0 0 var(--yellow)}
   <aside class="side">
    <section id="rq" hidden></section>
    <section id="zm"></section>
+   <section id="bau" hidden></section>
    <section class="fp"><h3>Fahrplan Nd <small id="fpInfo"></small></h3><table><thead><tr><th>Zug</th><th>von → nach</th><th>Gl</th><th>an</th><th>ab</th><th>+</th><th>Status</th></tr></thead><tbody id="fpBody"></tbody></table></section>
    <section class="log"><h3>Meldungen · Zugfunk · Fernsprecher</h3><div id="logBox"></div></section>
   </aside>
@@ -181,10 +191,11 @@ const OPTS = [
   ['faults', 'Störungen', [[0, 'keine', ''], [1, 'selten', ''], [2, 'normal', ''], [3, 'häufig', '']]],
   ['delay', 'Verspätungen', [[0.5, 'gering', ''], [1, 'normal', ''], [1.8, 'hoch', '']]],
   ['hours', 'Schichtdauer', [[1, '1 Stunde', ''], [2, '2 Stunden', ''], [3, '3 Stunden', '']]],
+  ['works', 'Baustellen & La', [[false, 'aus', ''], [true, 'an', 'Langsamfahrstellen, Gleissperrung']]],
   ['zl', 'Zuglenkung', [[false, 'aus', 'alles selbst stellen'], [true, 'an', 'Regelfahrstraßen automatisch']]],
   ['show', 'Gleisbild', [[true, 'Zugpositionen', 'Züge eingezeichnet'], [false, 'nur Belegung', 'wie im echten ESTW']]],
 ];
-const CFG = { big: false, dens: 0, shunt: false, faults: 2, delay: 1, hours: 3, zl: false, show: true };
+const CFG = { big: false, dens: 0, shunt: false, faults: 2, delay: 1, hours: 3, works: true, zl: false, show: true };
 try { const sv = JSON.parse(localStorage.getItem('nd-cfg') || '{}'); for (const [k, , vals] of OPTS) if (k in sv && vals.some(v => v[0] === sv[k])) CFG[k] = sv[k]; } catch (e) {}
 
 /* ================================================================
@@ -343,7 +354,7 @@ function buildTT(c) {
 TT.length = 0; T_END = T_START + c.hours * 3600;
 P('GA 52708', 'GZ', 'Altstadt', 'Bergheim', 5 * 60 + 52, 6 * 60 + 3, 5, { op: true, initial: true });
 P('RB 31650', 'RB', 'Neudorf', 'Seestadt', null, 6 * 60 + 5, 1, { initial: true });
-if (c.big && c.shunt) P('RB 14390', 'RB', 'Neudorf', 'Altstadt', null, 6 * 60 + 44, 6, { initial: true, parked: 'A22' });
+if (c.big && c.shunt) P('Vst 4510', 'RB', 'Neudorf', 'Altstadt', null, 7 * 60 + 5, 6, { initial: true, parked: 'A22', couple: 'RE 4510', noStat: true });
 for (let i = 0; i < c.hours; i++) {
   const m = (6 + i) * 60;
   P(`ICE ${571 + 2 * i}`, 'ICE', 'Altstadt', 'Bergheim', m + 8, m + 10, 3);
@@ -397,24 +408,33 @@ const FAULT_IV = [null, [35, 50], [16, 28], [8, 15]], FAULT_MAX = [0, 1, 2, 3];
 function runtimeIn(p) { const sp = SPEC[p.kind], v = sp.v / 3.6; const D = p.from === 'Seestadt' ? 4700 : 4400; return D / v + (p.stop ? v / (2 * sp.dec * 0.8) + 12 : 0) + 15; }
 function reset() {
   S = { t: T_START, speed: 1, paused: true, trains: [], routes: [], nid: 1, rid: 1, log: [], ended: false,
-    stats: { done: 0, pax: 0, punct: 0, caused: 0, causedG: 0, zw: 0, gleis: 0, missed: 0, danger: 0, shunts: 0 }, zlNext: 0,
+    stats: { done: 0, pax: 0, punct: 0, caused: 0, causedG: 0, zw: 0, gleis: 0, missed: 0, danger: 0, shunts: 0, mbMiss: 0, bauLate: 0, vFail: 0 }, zlNext: 0, overlaps: [], las: [], bau: null, zmb: [],
     line: { state: 'free', p: null, train: null, offer: null, retryAt: 0, since: 0, reminded: false, answerAt: 0, rueckAt: 0 },
     techFree: 0, jobs: [], faultNext: CFG.faults ? T_START + rnd(FAULT_IV[CFG.faults][0] * 0.6, FAULT_IV[CFG.faults][1] * 0.6) * 60 : Infinity };
   for (const w of Object.values(sw)) Object.assign(w, { pos: 'straight', moving: 0, fault: false, cranked: null, blocked: false, crankAt: 0, crankPos: null, repairAt: 0 });
-  for (const e of Object.values(edges)) Object.assign(e, { occ: [], lock: null, fault: null, azUntil: 0, repairAt: 0 });
+  for (const e of Object.values(edges)) Object.assign(e, { occ: [], lock: null, fault: null, azUntil: 0, repairAt: 0, closed: false });
   for (const s of Object.values(sig)) Object.assign(s, { zs1Until: 0, fault: false, zs1Fault: false, repairAt: 0 });
   S.plan = TT.map(p => ({ ...p, delay: p.initial ? 0 : sampleDelay(p.kind), spawned: false, announced: false, status: 'geplant', trackAct: null, depDelay: null, arrDelay: null, finished: false }));
   for (const p of S.plan) {
     if (p.from === 'Seestadt') { p.delay = Math.round(rnd(0, 150)); p.depSee = p.arr - 240 + p.delay; p.offerAt = p.depSee - 150; }
-    else if (!p.initial && p.arr != null) p.spawnAt = p.arr + p.delay - runtimeIn(p);
+    else if (!p.initial && p.arr != null) p.spawnAt = p.arr + p.delay - runtimeIn(p) - (CFG.works && p.from === 'Bergheim' ? 40 : 0);
+  }
+  if (CFG.works) {
+    S.las.push({ id: 1, edge: 'lEin1', fwd: null, v: KMH(70), pre: true, until: Infinity, text: 'La 70 Strecke Bergheim → Neudorf (Gleislagefehler, im La-Verzeichnis bekannt gegeben)' });
+    const cand = [['lWout1', false, 'Altstadt'], ['lEout1', true, 'Bergheim'], ['lS', true, 'Seestadt']][Math.floor(Math.random() * 3)];
+    S.laNext = { at: T_START + rnd(25, Math.min(70, CFG.hours * 60 - 35)) * 60, edge: cand[0], fwd: cand[1], to: cand[2] };
+    const tr = Math.random() < 0.5 ? 4 : 5, st = T_START + rnd(35, Math.min(80, CFG.hours * 60 - 50)) * 60;
+    S.bau = { edge: 'G' + tr, track: tr, start: st, dur: rnd(40, 60) * 60, state: 'plan', since: 0, endAt: 0, late: false };
   }
   // Ausgangslage 06:00: Güterzug im Überholgleis 5, RB nach Seestadt in Gleis 1
   const g = S.plan.find(p => p.nr === 'GA 52708'); const tg = makeTrain(g, 'G5', true, edges.G5.len - 12);
   tg.state = 'dwell'; tg.readyAt = g.dep; tg.stoppedAt.add('G5'); g.spawned = true; g.trackAct = 5; g.status = 'Gleis 5';
   const r = S.plan.find(p => p.nr === 'RB 31650'); const tr = makeTrain(r, 'G1', true, edges.G1.len - 330);
   tr.state = 'dwell'; tr.readyAt = r.dep; tr.stoppedAt.add('G1'); r.spawned = true; r.trackAct = 1; r.status = 'Gleis 1';
+  if (S.bau) log('Bauüberwachung', `Bauarbeiten heute: Gleis ${S.bau.track} wird von ${hhmm(S.bau.start)} bis ca. ${hhmm(S.bau.start + S.bau.dur)} gesperrt (Betra). Zugfahrten in Gleis ${S.bau.track} vorher umdisponieren.`, 'warn');
+  if (CFG.works) log('System', 'La-Verzeichnis: La 70 km/h auf der Strecke Bergheim → Neudorf (vor Einfahrsignal F), allen Tf bekannt.', '');
   const pk = S.plan.find(p => p.parked);
-  if (pk) { const t = makeTrain(pk, pk.parked, false, edges[pk.parked].len - 8); t.state = 'parked'; t.nextNr = pk.nr; pk.spawned = true; pk.status = 'abgestellt Gl 22'; }
+  if (pk) { const t = makeTrain(pk, pk.parked, false, edges[pk.parked].len - 8); t.state = 'parked'; t.nextNr = pk.nr; t.couple = pk.couple || null; pk.spawned = true; pk.status = 'abgestellt Gl 22'; }
   S.sel = null; S.routeStart = null;
   log('System', 'Dienstbeginn 06:00. Übergabe: GA 52708 steht im Überholgleis 5 (ab 06:03 Ri Bergheim), RB 31650 in Gleis 1 nach Seestadt (ab 06:05) – Zug in Seestadt anbieten!', 'ok');
 }
@@ -426,7 +446,7 @@ function makeTrain(p, edgeId, fwd, head, v = 0) {
   const spec = SPEC[p.kind];
   const t = { id: S.nid++, nr: p.nr, kind: p.kind, spec, len: spec.len, plan: p, path: [{ e: edgeId, fwd }], head, v,
     state: 'run', sight: false, befehl: null, befehlAt: 0, befehlSig: null, spad: null, stoppedAt: new Set(), inDelay: Math.max(0, (p.delay || 0) / 60),
-    waitAcc: 0, stopT: 0, called: {}, depRec: false, noMore: false, nextSig: null, nextSigDist: Infinity, readyAt: 0, readySince: 0, goAt: 0 };
+    waitAcc: 0, stopT: 0, called: {}, knownLa: new Set(), laAt: 0, laId: 0, depRec: false, noMore: false, nextSig: null, nextSigDist: Infinity, readyAt: 0, readySince: 0, goAt: 0 };
   S.trains.push(t); return t;
 }
 const stepLen = s => edges[s.e].len;
@@ -461,7 +481,10 @@ function swOccupied(w) {
     for (const o of e.occ) { if (e.a === w.id && o.lo < 30) return true; if (e.b === w.id && o.hi > e.len - 30) return true; } }
   return false;
 }
-function swLocked(w) { return S.routes.some(r => r.sw[w.id] && [w.tip, w.straight, w.div].some(e => r.edges.includes(e) && !r.released.has(e))); }
+function swLocked(w, exceptDest) { return S.routes.some(r => r.sw[w.id] && [w.tip, w.straight, w.div].some(e => r.edges.includes(e) && !r.released.has(e))) || S.overlaps.some(o => o.sw[w.id] && o.dest !== exceptDest); }
+const ovOn = e => S.overlaps.find(o => o.edges.includes(e));
+function laOn(st, t) { let v = Infinity; for (const la of S.las) if (la.edge === st.e && (la.pre || la.fwd !== st.fwd || (t && t.knownLa.has(la.id)))) v = Math.min(v, la.v); return v; }
+const laFor = t => S.las.find(la => !la.pre && la.to === t.plan.to && !t.knownLa.has(la.id));
 function edgeV(id) { const e = edges[id]; let v = e.vbase; if (e.lock) { const r = S.routes.find(r => r.id === e.lock); if (r) v = Math.min(v, r.vlim); } return v; }
 
 /* --- Signalbegriffe --- */
@@ -482,12 +505,14 @@ function aspect(s, depth = 0) {
 }
 function routeClear(r) {
   for (const id in r.sw) { const w = sw[id]; if (w.moving > S.t || w.pos !== r.sw[id] || w.fault) return false; }
-  for (const e of r.edges) if (edgeBusy(e)) return false;
+  for (let i = 0; i < r.edges.length; i++) { const e = edges[r.edges[i]]; if (e.fault || e.closed) return false; if (e.occ.length && !(r.shunt && i === r.edges.length - 1)) return false; }
+  const ov = S.overlaps.find(o => o.rid === r.id);
+  if (ov) { for (const e of ov.edges) if (edgeBusy(e)) return false; for (const id in ov.sw) { const w = sw[id]; if (w.moving > S.t || w.pos !== ov.sw[id] || w.fault) return false; } }
   return true;
 }
 function passable(s, t) {
   const a = aspect(s);
-  if (a === 'Ks1' || a === 'Ks2') return 'go';
+  if (a === 'Ks1' || a === 'Ks2') return t.shunt ? 'stop' : 'go';
   if (a === 'Sh1') return t.shunt ? 'go' : 'stop';
   if (s.zs1Until > S.t) return 'sight';
   if (t.befehl === s.id || t.spad === s.id) return 'sight';
@@ -510,7 +535,7 @@ function look(t, opts = {}) {
     if (v === 0 && d < res.stop) { res.stop = d; res.kind = kind; res.sig = sid || null; }
   };
   let lim = t.spec.v / 3.6;
-  for (const s of t.path) lim = Math.min(lim, edgeV(s.e));
+  for (const s of t.path) lim = Math.min(lim, edgeV(s.e), laOn(s, t));
   if (t.sight) lim = Math.min(lim, KMH(40));
   if (t.shunt) lim = Math.min(lim, KMH(25));
   const total = pathLen(t);
@@ -519,13 +544,13 @@ function look(t, opts = {}) {
   let d0 = -off, sight = t.sight;
   for (let i = 0; i < 40 && d0 < 3500; i++) {
     const e = edges[s.e], L = e.len;
-    if (i > 0) { let vl = edgeV(s.e); if (sight) vl = Math.min(vl, KMH(40)); cons(d0, vl, 'v'); }
+    if (i > 0) { let vl = Math.min(edgeV(s.e), laOn(s, t)); if (sight) vl = Math.min(vl, KMH(40)); cons(d0, vl, 'v'); }
     let blocked = false;
     for (const o of e.occ) {
       if (o.t === t.id) continue;
       const p0 = s.fwd ? o.lo : L - o.hi, p1 = s.fwd ? o.hi : L - o.lo;
       if (i === 0 && p1 <= off) continue;
-      cons(d0 + p0 - 25, 0, 'train'); blocked = true;
+      cons(d0 + p0 - (t.shunt ? (t.shuntKind === 'couple' ? 0.5 : 3) : 25), 0, 'train'); blocked = true; if (!res.obst) res.obst = o.t;
     }
     if (blocked) break;
     if (!opts.noPlatform && wantsStop(t, e)) { cons(d0 + L - 12, 0, 'platform'); break; }
@@ -570,6 +595,7 @@ function passNode(t, last, nd) {
   const r = S.routes.find(r => r.start === s.id && !r.dropped);
   const a = aspect(s);
   if (r) { r.dropped = true; r.cancelAt = 0; }
+  if (!t.shunt) S.overlaps = S.overlaps.filter(o => o.dest !== s.id);
   if (a === 'Ks1' || a === 'Ks2') { t.sight = false; }
   else if (a === 'Sh1' && t.shunt) { t.shuntPassed = true; t.sight = false; }
   else if (s.zs1Until > S.t) { s.zs1Until = 0; t.sight = true; log('Fdl', `${t.nr} fährt auf Ersatzsignal an ${s.label} vorbei (Fahrt auf Sicht, max. 40 km/h).`); }
@@ -579,8 +605,12 @@ function passNode(t, last, nd) {
 }
 function enterEdge(t, ns) {
   if (ns.e === 'lS' && ns.fwd && S.line.state === 'out_acc') {
-    S.line.state = 'out_run'; S.line.train = t.id;
-    log('Fdl', `Abmeldung an Fdl Seestadt: „${t.nr} ab Neudorf ${hhmm(S.t)}“.`);
+    Object.assign(S.line, { state: 'out_run', train: t.id, depT: S.t, abgemeldet: false, asked: false });
+    ding(); log('System', `${t.nr} ist auf die Strecke nach Seestadt ausgefahren – Abmeldung an Fdl Seestadt geben!`, 'warn');
+  }
+  for (const la of S.las) if (!la.pre && la.edge === ns.e && la.fwd === ns.fwd && !t.knownLa.has(la.id)) {
+    t.knownLa.add(la.id);
+    if (t.v > la.v + KMH(5)) { S.stats.danger++; t.state = 'emerg'; log('System', `Gefährliches Ereignis: ${t.nr} ist ohne Befehl mit ${Math.round(t.v * 3.6)} km/h in die Langsamfahrstelle (${Math.round(la.v * 3.6)} km/h) eingefahren! Tf hat Lf-Signal erkannt, Schnellbremsung.`, 'err'); }
   }
 }
 function hazard(t, ns) {
@@ -597,6 +627,8 @@ function recordDeparture(t, e) {
   t.depRec = true; t.noMore = true;
   const p = t.plan, st = S.stats;
   if (p.to === 'Neudorf') return;
+  const vu = S.trains.find(u => u.couple === t.nr);
+  if (vu) { vu.couple = null; vu.nextNr = null; if (vu.shunt) { vu.shunt = false; vu.state = 'parked'; } st.vFail++; vu.plan.status = 'ausgefallen'; log('System', `${t.nr} ist ohne Verstärkung abgefahren – Zug überfüllt, Verstärkung ausgefallen.`, 'err'); }
   if (p.trackAct == null) p.trackAct = e.track;
   const dd = (S.t - p.dep) / 60; p.depDelay = dd; p.status = 'abgefahren';
   st.done++;
@@ -612,13 +644,14 @@ function recordDeparture(t, e) {
 function exitTrain(t, nd) {
   t.gone = true; S.trains = S.trains.filter(x => x !== t);
   t.plan.status = 'ausgefahren'; t.plan.finished = true;
-  if (nd === 'SE' && S.line.state === 'out_run') { S.line.state = 'out_done'; S.line.rueckAt = S.t + rnd(25, 50); }
+  if (nd === 'SE' && S.line.state === 'out_run') { S.line.state = 'out_done'; S.line.rueckAt = Math.max(S.line.rueckAt || 0, S.t + rnd(25, 50)); }
 }
 function startDwell(t, e) {
   t.v = 0; t.state = 'dwell'; t.stoppedAt.add(e.id); t.arrT = S.t;
   const p = t.plan; p.trackAct = e.track; p.status = 'Gleis ' + e.track;
   if (p.arr != null) p.arrDelay = (S.t - p.arr) / 60;
-  if (t.spec.pax && e.track !== p.track) { S.stats.gleis++; log('System', `Gleiswechsel: ${t.nr} hält in Gleis ${e.track} statt Gleis ${p.track}. Reisendeninformation verständigt.`, 'warn'); }
+  if (t.spec.pax && e.track !== p.track && edges['G' + p.track] && edges['G' + p.track].closed) log('System', `${t.nr} hält wegen der Gleissperrung in Gleis ${e.track} statt ${p.track} – Reisendeninformation verständigt.`);
+  else if (t.spec.pax && e.track !== p.track) { S.stats.gleis++; log('System', `Gleiswechsel: ${t.nr} hält in Gleis ${e.track} statt Gleis ${p.track}. Reisendeninformation verständigt.`, 'warn'); }
   if (p.turn || p.abst) {
     const np = S.plan.find(x => x.nr === (p.turn || p.abst));
     t.readyAt = p.turn ? Math.max(S.t + 180, np.dep) : S.t + 150;
@@ -634,7 +667,7 @@ function startDwell(t, e) {
 function reverseTrain(t) {
   const total = pathLen(t), tail = t.head - t.len;
   t.path = t.path.slice().reverse().map(s => ({ e: s.e, fwd: !s.fwd }));
-  t.head = total - tail; trim(t);
+  t.head = total - tail; trim(t); t.nextSig = null; t.nextSigDist = Infinity;
 }
 function turnTrain(t) {
   reverseTrain(t);
@@ -649,9 +682,20 @@ function startShunt(t, kind) {
   Object.assign(t, { shunt: true, shuntKind: kind, shuntPassed: false, state: 'shuntReq', reqSince: S.t, goAt: 0, sight: false, v: 0 });
   const cur = edges[t.path[t.path.length - 1].e];
   const from = cur.track ? 'Gleis ' + cur.track : cur.name;
-  const to = kind === 'abst' ? 'Abstellanlage (Gleis 21 oder 22)' : 'Gleis 6';
+  const to = kind === 'abst' ? 'Abstellanlage (Gleis 21 oder 22)' : kind === 'couple' ? `Gleis 6, an ${t.couple} kuppeln` : 'Gleis 6';
   t.reqText = `${from} → ${to}`;
-  log('Tf ' + t.nr, `Rangierfahrt von ${from} nach ${to} erbeten${kind === 'bereit' ? ' (Bereitstellung, ab Neudorf ' + hhmm(t.plan.dep) + ')' : ''}.`, 'tf'); ding();
+  log('Tf ' + t.nr, `Rangierfahrt von ${from} nach ${to} erbeten${kind === 'couple' ? ' (Fahrt in das besetzte Gleis, Rangierbegleiter an der Spitze)' : ''}${kind === 'bereit' ? ' (Bereitstellung, ab Neudorf ' + hhmm(t.plan.dep) + ')' : ''}.`, 'tf'); ding();
+}
+function coupleDone(u, m) {
+  const gap = 0.5;
+  m.len += gap + u.len; m.head += gap + u.len;
+  let total = pathLen(m);
+  while (m.head > total) { const ns = nextStep(m.path[m.path.length - 1]); if (!ns) { m.head = total; break; } m.path.push({ e: ns.e, fwd: ns.fwd }); total += stepLen(ns); }
+  u.gone = true; S.trains = S.trains.filter(x => x !== u);
+  u.plan.finished = true; u.plan.status = 'gekuppelt';
+  S.stats.shunts++; m.readyAt = Math.max(m.readyAt, S.t + 120); m.state = 'dwell'; m.vst = true;
+  if (S.sel && S.sel.type === 'train' && S.sel.id === u.id) S.sel = { type: 'train', id: m.id };
+  log('Tf ' + m.nr, `Verstärkung gekuppelt (jetzt ${Math.round(m.len)} m), vereinfachte Bremsprobe läuft.`, 'ok');
 }
 function shuntDone(t) {
   t.shunt = false; t.shuntPassed = false; t.v = 0; S.stats.shunts++;
@@ -669,11 +713,27 @@ function shuntDone(t) {
 }
 function trainTick(t, dt) {
   if (t.state === 'parked') {
+    if (t.couple) {
+      const m = S.trains.find(x => x.nr === t.couple && x.state === 'dwell' && !x.shunt && x.path[x.path.length - 1].e === 'G6');
+      if (m && S.t >= m.plan.dep - 13 * 60) { t.plan.status = 'Rangieranmeldung'; startShunt(t, 'couple'); }
+      return;
+    }
+    if (!t.nextNr) return;
     const np = S.plan.find(p => p.nr === t.nextNr);
-    if (np && S.t >= np.dep - 14 * 60) { t.plan = np; t.nr = np.nr; np.spawned = true; np.status = 'Bereitstellung'; t.inDelay = 0; startShunt(t, 'bereit'); }
+    if (np && S.t >= np.dep - 16 * 60) { t.plan = np; t.nr = np.nr; np.spawned = true; np.status = 'Bereitstellung'; t.inDelay = 0; startShunt(t, 'bereit'); }
     return;
   }
   if (t.state === 'dwell') {
+    if (S.t >= t.readyAt && t.laAt) return;
+    if (S.t >= t.readyAt && !t.shunt) {
+      const vu = S.trains.find(u => u.couple === t.nr && u.state !== 'parked');
+      if (vu) {
+        if (vu.state === 'shuntReq' && S.t > t.plan.dep + 300) {
+          vu.couple = null; vu.nextNr = null; reverseTrain(vu); Object.assign(vu, { shunt: false, state: 'parked' }); vu.plan.status = 'ausgefallen'; S.stats.vFail++;
+          log('Tf ' + t.nr, 'Verstärkung kommt nicht – fahre ohne Verstärkung (Zug überfüllt).', 'err');
+        } else return;
+      }
+    }
     if (S.t >= t.readyAt) {
       if (t.plan.abst) {
         const cur = t.path[t.path.length - 1].e;
@@ -697,7 +757,7 @@ function trainTick(t, dt) {
   if (t.state === 'ready') {
     const L = look(t);
     t.nextSig = L.firstSig ? L.firstSig.id : null; t.nextSigDist = L.firstSig ? L.firstSig.d : Infinity;
-    if ((L.firstSig && L.firstSig.p === 'stop' && L.firstSig.d < 1500) || L.stop < 40) {
+    if ((L.firstSig && L.firstSig.p === 'stop' && L.firstSig.d < 1500) || L.stop < 40 || t.laAt) {
       t.goAt = 0;
       if (!t.called.ready && S.t - t.readySince > 50 && L.firstSig) { t.called.ready = true; log('Tf ' + t.nr, `Abfahrbereit in Gleis ${t.plan.trackAct}, Signal ${sig[L.firstSig.id].label} zeigt Halt. Erbitte Weisung.`, 'tf'); }
       return;
@@ -732,7 +792,8 @@ function trainTick(t, dt) {
   if (t.gone) return;
   if (t.v === 0) {
     t.waitAcc += dt; t.stopT += dt;
-    if (t.shunt && t.shuntPassed && L.stop < 3 && (L.kind === 'end' || L.kind === 'signal')) { shuntDone(t); return; }
+    if (t.shunt && t.shuntKind === 'couple' && L.kind === 'train' && L.stop < 1) { const m = S.trains.find(x => x.id === L.obst); if (m && m.nr === t.couple) { coupleDone(t, m); return; } }
+    if (t.shunt && t.shuntPassed && L.stop < 4 && (L.kind === 'end' || L.kind === 'signal' || (L.kind === 'train' && t.shuntKind !== 'couple'))) { shuntDone(t); return; }
     if (L.kind === 'platform' && L.stop < 1) { const e = edges[t.path[t.path.length - 1].e]; startDwell(t, e); return; }
     if (L.kind === 'signal' && t.stopT > 60 && !t.called[L.sig]) {
       t.called[L.sig] = true; const s = sig[L.sig];
@@ -744,23 +805,55 @@ function trainTick(t, dt) {
 /* ================================================================
    Fahrstraßen: Einstellen, Auflösen, Hilfshandlungen
    ================================================================ */
-function checkRoute(c) {
-  for (const st of c.steps) {
-    const e = edges[st.e];
+function checkRoute(c, start) {
+  for (let i = 0; i < c.steps.length; i++) {
+    const e = edges[c.steps[i].e];
     if (e.lock) return `${e.name} ist durch eine andere Fahrstraße verschlossen`;
-    if (e.occ.length) return `${e.name} ist besetzt`;
+    if (e.closed) return `${e.name} ist gesperrt (Bauarbeiten)`;
+    if (e.occ.length && !(c.shunt && i === c.steps.length - 1)) return `${e.name} ist besetzt`;
     if (e.fault) return `${e.name}: Gleisfreimeldung gestört`;
+    const o = ovOn(e.id); if (o && o.dest !== start) return `${e.name} liegt im Durchrutschweg hinter Signal ${sig[o.dest].label}`;
   }
   for (const id in c.sw) {
     const w = sw[id], need = c.sw[id];
     if (w.fault) return `Weiche ${id} hat keine Endlage (gestört)`;
     if (w.pos !== need) {
       if (w.blocked) return `Weiche ${id} ist gesperrt`;
-      if (swLocked(w)) return `Weiche ${id} ist verschlossen`;
+      if (swLocked(w, start)) return `Weiche ${id} ist verschlossen${S.overlaps.some(o => o.sw[id] && o.dest !== start) ? ' (Durchrutschweg)' : ''}`;
       if (swOccupied(w)) return `Weiche ${id} ist besetzt`;
     }
   }
   return '';
+}
+/* Durchrutschweg: 100 m hinter dem Zielsignal, Weichen darin verschlossen */
+function needsOverlap(c, dest) { return !c.shunt && sig[dest] && !sig[dest].auto && !sig[dest].ls; }
+function findOverlap(dest, routeSw) {
+  const s = sig[dest], first = nodes[s.node].edges.find(x => x !== s.edge);
+  if (!first) return { edges: [], sw: {} };
+  let why = '';
+  const ok = e => { const E = edges[e]; if (E.occ.length || E.fault) { why = `${E.name} ist ${E.fault ? 'gestört' : 'besetzt'}`; return false; } if (E.closed) { why = `${E.name} ist gesperrt`; return false; } if (E.lock) { why = `${E.name} ist verschlossen`; return false; } return true; };
+  const swOk = (id, pos) => { const w = sw[id]; if (routeSw[id] && routeSw[id] !== pos) { why = `Weiche ${id}`; return false; } if (w.fault && w.cranked !== pos) { why = `Weiche ${id} gestört`; return false; } if (w.pos !== pos && (w.blocked || swLocked(w) || swOccupied(w))) { why = `Weiche ${id} liegt falsch und ist nicht umstellbar`; return false; } return true; };
+  const dfs = (st, acc, es, sws) => {
+    if (!ok(st.e)) return null;
+    es = es.concat([st.e]); acc += edges[st.e].len;
+    if (acc >= 100) return { edges: es, sw: sws };
+    const nd = arriveNodeOf(st), n = nodes[nd];
+    if (n.type === 'end') return { edges: es, sw: sws };
+    if (n.type === 'joint') { const o = n.edges.find(x => x !== st.e); return o ? dfs({ e: o, fwd: edges[o].a === nd }, acc, es, sws) : { edges: es, sw: sws }; }
+    const w = sw[nd];
+    if (st.e === w.tip) {
+      for (const pos of [w.pos, w.pos === 'straight' ? 'div' : 'straight']) {
+        if (!swOk(nd, pos)) continue; const o = pos === 'straight' ? w.straight : w.div;
+        const r = dfs({ e: o, fwd: edges[o].a === nd }, acc, es, { ...sws, [nd]: pos }); if (r) return r;
+      }
+      return null;
+    }
+    const pos = st.e === w.straight ? 'straight' : 'div';
+    if (!swOk(nd, pos)) return null;
+    return dfs({ e: w.tip, fwd: edges[w.tip].a === nd }, acc, es, { ...sws, [nd]: pos });
+  };
+  const r = dfs({ e: first, fwd: edges[first].a === s.node }, 0, [], {});
+  return r || { why: why || 'nicht frei' };
 }
 function setRoute(start, dest, quiet) {
   const cands = ROUTES[start] && ROUTES[start][dest];
@@ -771,11 +864,15 @@ function setRoute(start, dest, quiet) {
   if (dest === 'SE' && S.routes.some(r => r.dest === 'SE')) { nt('Für die Strecke nach Seestadt ist bereits eine Fahrstraße eingestellt.', 'warn'); return false; }
   let why = '';
   for (const c of cands) {
-    why = checkRoute(c);
+    why = checkRoute(c, start);
+    let ov = null;
+    if (!why && needsOverlap(c, dest)) { ov = findOverlap(dest, c.sw); if (ov.why) { why = `Durchrutschweg hinter ${sig[dest].label} nicht frei (${ov.why})`; ov = null; } }
     if (!why) {
       const r = { id: S.rid++, start, dest, steps: c.steps, edges: c.steps.map(s => s.e), sw: c.sw, shunt: !!c.shunt, vlim: c.shunt ? KMH(25) : c.divs ? KMH(60) : Infinity, dropped: false, halt: false, released: new Set(), seen: new Set(), cancelAt: 0, t: S.t };
       for (const e of r.edges) edges[e].lock = r.id;
       for (const id in c.sw) { const w = sw[id]; if (w.pos !== c.sw[id]) { w.pos = c.sw[id]; w.moving = S.t + 3.5; } }
+      S.overlaps = S.overlaps.filter(o => o.dest !== start);
+      if (ov) { for (const id in ov.sw) { const w = sw[id]; if (w.pos !== ov.sw[id]) { w.pos = ov.sw[id]; w.moving = S.t + 3.5; } } S.overlaps.push({ rid: r.id, dest, edges: ov.edges, sw: ov.sw, last: r.edges[r.edges.length - 1], still: 0 }); }
       S.routes.push(r);
       const kind = c.shunt ? 'Rangierstraße' : 'Fahrstraße';
       if (quiet === 'zl') log('Zuglenkung', `${kind} ${sig[start].label} → ${destName(dest)} eingestellt.`, 'ok');
@@ -786,7 +883,7 @@ function setRoute(start, dest, quiet) {
   nt(`Fahrstraße ${sig[start].label} → ${destName(dest)} nicht einstellbar: ${why}.`, 'warn');
   return false;
 }
-function releaseRoute(r) { for (const e of r.edges) if (edges[e].lock === r.id) edges[e].lock = null; S.routes = S.routes.filter(x => x !== r); }
+function releaseRoute(r) { for (const e of r.edges) if (edges[e].lock === r.id) edges[e].lock = null; S.routes = S.routes.filter(x => x !== r); S.overlaps = S.overlaps.filter(o => o.rid !== r.id); }
 function routesTick() {
   for (const r of S.routes.slice()) {
     if (r.cancelAt && S.t >= r.cancelAt && !r.dropped) { releaseRoute(r); log('System', `Fahrstraße ab ${sig[r.start].label} nach Ablauf der Zeit aufgelöst.`); continue; }
@@ -800,6 +897,14 @@ function routesTick() {
       else break;
     }
     if (r.released.size === r.edges.length) S.routes = S.routes.filter(x => x !== r);
+  }
+  // Durchrutschweg: Auflösung, wenn der Zug 30 s vor dem Zielsignal steht
+  for (const o of S.overlaps.slice()) {
+    if (S.routes.some(r => r.id === o.rid)) continue;
+    const E = edges[o.last], tr = E.occ.map(c => S.trains.find(t => t.id === c.t)).filter(Boolean);
+    if (!tr.length) { S.overlaps = S.overlaps.filter(x => x !== o); continue; }
+    if (tr.every(t => t.v < 0.1)) { if (!o.still) o.still = S.t; if (S.t - o.still >= 30) S.overlaps = S.overlaps.filter(x => x !== o); }
+    else o.still = 0;
   }
 }
 function cancelRoute(start) {
@@ -825,7 +930,8 @@ function fahrweg(startNode, firstEdge, maxD = 3000) {
   const out = []; let st = { e: firstEdge, fwd: edges[firstEdge].a === startNode }, d = 0;
   for (let i = 0; i < 30 && d < maxD; i++) {
     const e = edges[st.e];
-    if (e.occ.length) out.push({ bad: true, text: `${e.name} ist besetzt – Fahrt auf Sicht bis vor den Zug!` });
+    if (e.closed) out.push({ bad: true, text: `${e.name} ist für Bauarbeiten gesperrt – keine Fahrt!` });
+    else if (e.occ.length) out.push({ bad: true, text: `${e.name} ist besetzt – Fahrt auf Sicht bis vor den Zug!` });
     else if (e.fault) out.push({ bad: false, hint: true, text: `${e.name}: Freimeldung gestört – Freisein durch Hinsehen prüfen.` });
     const nd = arriveNodeOf(st), sg = sigAt[st.e + '|' + nd];
     if (sg) { out.push({ text: `Ende des Fahrwegs am Signal ${sg.label}.` }); break; }
@@ -870,7 +976,7 @@ function throwSwitch(id) {
   if (w.fault && !w.cranked) { note(`Weiche ${id} ist gestört und lässt sich nicht stellen.`, 'warn'); return; }
   if (w.cranked) { note(`Weiche ${id} ist örtlich gesichert (Handkurbel) und kann nicht umgestellt werden.`, 'warn'); return; }
   if (w.blocked) { note(`Weiche ${id} ist gesperrt. Erst entsperren.`, 'warn'); return; }
-  if (swLocked(w)) { note(`Weiche ${id} liegt in einer Fahrstraße und ist verschlossen.`, 'warn'); return; }
+  if (swLocked(w)) { note(`Weiche ${id} liegt in einer Fahrstraße oder einem Durchrutschweg und ist verschlossen.`, 'warn'); return; }
   if (swOccupied(w)) { note(`Weiche ${id} ist besetzt.`, 'warn'); return; }
   w.pos = w.pos === 'straight' ? 'div' : 'straight'; w.moving = S.t + 3.5;
   note(`Weiche ${id} wird umgestellt (${w.pos === 'straight' ? '+' : '−'}).`, 'ok');
@@ -925,40 +1031,55 @@ function lineTick() {
   const L = S.line;
   const inb = S.plan.find(p => p.from === 'Seestadt' && !p.spawned && !p.accepted && S.t >= p.offerAt);
   if (inb && L.state === 'free' && !L.offer && S.t >= L.retryAt) {
-    L.offer = inb; ding();
+    L.offer = inb; ding(); zmb(inb.nr, '←', 'an');
     log('Fdl Seestadt', `„Wird ${inb.nr} angenommen?“`, 'warn');
   }
   if (L.state === 'out_off' && S.t >= L.answerAt) {
-    L.state = 'out_acc'; log('Fdl Seestadt', `„${L.p.nr} ja.“ – Zug angenommen.`, 'ok');
+    L.state = 'out_acc'; zmb(L.p.nr, '→', 'am'); log('Fdl Seestadt', `„${L.p.nr} ja.“ – Zug angenommen.`, 'ok');
   }
   if (L.state === 'in_acc' && S.t >= L.p.spawnAt && !edges.lS.occ.length) {
     const sp = SPEC.RB; const t = makeTrain(L.p, 'lS', false, sp.len + 5, KMH(80) * 0.9);
     L.p.spawned = true; L.p.status = 'auf Strecke'; L.state = 'in_run'; L.train = t.id;
-    log('Fdl Seestadt', `„${L.p.nr} ab Seestadt ${hhmm(S.t)}.“`);
+    zmb(L.p.nr, '←', 'ab'); log('Fdl Seestadt', `„${L.p.nr} ab Seestadt ${hhmm(S.t)}.“`);
   }
-  if (L.state === 'in_run' && !edges.lS.occ.some(o => o.t === L.train)) { L.state = 'in_arr'; L.since = S.t; L.reminded = false; }
+  if (L.state === 'in_run' && !S.trains.some(t => t.id === L.train && t.path.some(x => x.e === 'lS'))) { L.state = 'in_arr'; L.since = S.t; L.reminded = false; }
   if (L.state === 'in_arr' && S.t - L.since > 200 && !L.reminded) { L.reminded = true; ding(); log('Fdl Seestadt', `„Ist ${L.p.nr} angekommen? Bitte Rückmeldung geben.“`, 'warn'); }
-  if (L.state === 'out_done' && S.t >= L.rueckAt) { log('Fdl Seestadt', `Rückmeldung: „Zug ${L.p.nr} in Seestadt.“ Strecke frei.`, 'ok'); Object.assign(L, { state: 'free', p: null, train: null }); }
+  if ((L.state === 'out_run' || L.state === 'out_done') && !L.abgemeldet && !L.asked && S.t - L.depT > 120) { L.asked = true; ding(); log('Fdl Seestadt', `„Ist ${L.p.nr} in Neudorf abgefahren? Mir fehlt die Abmeldung.“`, 'warn'); }
+  if (L.state === 'out_done' && L.abgemeldet && S.t >= L.rueckAt) { zmb(L.p.nr, '→', 'rm'); log('Fdl Seestadt', `Rückmeldung: „Zug ${L.p.nr} in Seestadt.“ Strecke frei.`, 'ok'); Object.assign(L, { state: 'free', p: null, train: null }); }
+  // Zugmeldebuch: nicht eingetragene Meldungen
+  for (const r of S.zmb) for (const k of ZMB_K) { const ev = r[k]; if (ev && !ev.e && !ev.miss && S.t - ev.t > 180) { ev.miss = true; S.stats.mbMiss++; log('System', `Zugmeldebuch: ${ZMB_N[k]} von ${r.nr} (${hhmm(ev.t)}) nicht eingetragen – Eintrag nachholen!`, 'warn'); } }
+}
+const ZMB_K = ['an', 'am', 'ab', 'rm'], ZMB_N = { an: 'Angebot', am: 'Annahme', ab: 'Abmeldung', rm: 'Rückmeldung' };
+function zmb(nr, dir, key) {
+  let r = S.zmb.find(x => x.nr === nr);
+  if (!r) { r = { nr, dir }; S.zmb.push(r); }
+  r[key] = { t: S.t, e: 0 };
+}
+function zmbEnter(nr, key) { const r = S.zmb.find(x => x.nr === nr); if (r && r[key] && !r[key].e) r[key].e = S.t; }
+function abmelden() {
+  const L = S.line; if (!(L.state === 'out_run' || L.state === 'out_done') || L.abgemeldet) return;
+  L.abgemeldet = true; L.rueckAt = Math.max(L.rueckAt || 0, S.t + rnd(20, 40)); zmb(L.p.nr, '→', 'ab');
+  log('Fdl', `Abmeldung an Fdl Seestadt: „${L.p.nr} ab Neudorf ${hhmm(L.depT)}.“`);
 }
 function offerOut(p) {
   const L = S.line;
   if (L.offer) { log('Fdl Seestadt', `„Nein, warten Sie. Wir haben Ihnen ${L.offer.nr} angeboten.“`, 'warn'); return; }
   if (L.state !== 'free') { log('Fdl Seestadt', '„Nein, warten Sie – die Strecke ist nicht frei.“', 'warn'); return; }
-  log('Fdl', `„Wird ${p.nr} angenommen?“ (an Fdl Seestadt)`);
-  Object.assign(L, { state: 'out_off', p, answerAt: S.t + rnd(6, 14) });
+  log('Fdl', `„Wird ${p.nr} angenommen?“ (an Fdl Seestadt)`); zmb(p.nr, '→', 'an');
+  Object.assign(L, { state: 'out_off', p, answerAt: S.t + rnd(6, 14), abgemeldet: false, asked: false, rueckAt: 0 });
 }
 function acceptIn(yes) {
   const L = S.line, p = L.offer; if (!p) return;
   L.offer = null;
-  if (!yes) { log('Fdl', `„Nein, warten Sie.“ (${p.nr})`); L.retryAt = S.t + 120; return; }
+  if (!yes) { log('Fdl', `„Nein, warten Sie.“ (${p.nr})`); L.retryAt = S.t + 120; const r = S.zmb.find(x => x.nr === p.nr); if (r && !r.am) S.zmb = S.zmb.filter(x => x !== r); return; }
   if (L.state !== 'free') { note('Strecke ist nicht frei – Annahme nicht zulässig.', 'warn'); L.retryAt = S.t + 60; return; }
-  p.accepted = true; p.spawnAt = Math.max(p.depSee, S.t + 25);
+  p.accepted = true; p.spawnAt = Math.max(p.depSee, S.t + 25); zmb(p.nr, '←', 'am');
   Object.assign(L, { state: 'in_acc', p });
   log('Fdl', `„${p.nr} ja.“ – Zug aus Seestadt angenommen.`, 'ok');
 }
 function rueckmelden() {
   const L = S.line; if (L.state !== 'in_arr') return;
-  log('Fdl', `Rückmeldung an Seestadt: „Zug ${L.p.nr} in Neudorf.“`, 'ok');
+  log('Fdl', `Rückmeldung an Seestadt: „Zug ${L.p.nr} in Neudorf.“`, 'ok'); zmb(L.p.nr, '←', 'rm');
   Object.assign(L, { state: 'free', p: null, train: null });
 }
 function faultTick() {
@@ -991,6 +1112,48 @@ function faultTick() {
     log('System', `Störung: Signal ${s.label} gestört (Lampenstörung, Signal dunkel)${s.zs1Fault ? ' – Ersatzsignal ebenfalls gestört' : ''}.`, 'err'); ding();
   }
 }
+function worksTick() {
+  if (S.laNext && S.t >= S.laNext.at) {
+    const n = S.laNext; S.laNext = null;
+    const la = { id: 2, edge: n.edge, fwd: n.fwd, to: n.to, v: KMH(40), pre: false, until: S.t + rnd(20, 30) * 60 };
+    S.las.push(la); ding();
+    const mov = S.trains.filter(t => t.plan.to === n.to && !t.shunt && t.state === 'run' && t.v > 1);
+    for (const t of mov) t.knownLa.add(la.id);
+    if (mov.length) log('Fdl', `Zugfunk an ${mov.map(t => t.nr).join(', ')}: „Langsamfahrstelle 40 km/h Richtung ${n.to}, sofort Geschwindigkeit verringern!“ – verstanden.`);
+    log('Fdl ' + n.to, `„Ein Tf meldet starke Schläge im Gleis (Gleislagefehler) zwischen Neudorf und ${n.to}. Ab sofort La 40 km/h, Lf-Signale werden aufgestellt. Alle Züge Richtung ${n.to} mit schriftlichem Befehl verständigen!“`, 'err');
+  }
+  for (const la of S.las.slice()) if (S.t >= la.until) { S.las = S.las.filter(x => x !== la); log('Fdl ' + la.to, `„Gleis instandgesetzt, Langsamfahrstelle Richtung ${la.to} aufgehoben.“`, 'ok'); }
+  for (const t of S.trains) if (t.laAt && S.t >= t.laAt) { t.laAt = 0; t.knownLa.add(t.laId); log('Tf ' + t.nr, `Befehl wiederholt: „Langsamfahrstelle Richtung ${t.plan.to}, höchstens 40 km/h.“ – Richtig.`, 'tf'); }
+  const B = S.bau; if (!B) return;
+  if (B.state === 'plan' && S.t >= B.start - 300) { B.state = 'req'; ding(); log('Bauüberwachung', `„Technisch Berechtigter hier. Erbitte Sperrung von Gleis ${B.track} ab ${hhmm(B.start)} für die Bauarbeiten.“`, 'warn'); }
+  if (B.state === 'req' && !B.late && S.t > B.start + 300) { B.late = true; S.stats.bauLate++; ding(); log('Bauüberwachung', `„Wir warten seit ${hhmm(B.start)} auf die Sperrung von Gleis ${B.track}. Die Baukolonne steht – Sperrpause wird überschritten!“`, 'err'); }
+  if (B.state === 'closed' && S.t >= B.endAt) { B.state = 'endreq'; ding(); log('Bauüberwachung', `„Arbeiten in Gleis ${B.track} beendet, Gleis geräumt und befahrbar. Sperre kann aufgehoben werden.“`, 'ok'); }
+}
+function bauClose() {
+  const B = S.bau; if (!B || B.state !== 'req') return;
+  const e = edges[B.edge];
+  if (e.occ.length || e.lock || ovOn(e.id)) { note(`Gleis ${B.track} kann nicht gesperrt werden: Gleis ist besetzt oder in einer Fahrstraße.`, 'warn'); return; }
+  e.closed = true; B.state = 'closed'; B.endAt = Math.max(S.t, B.start) + B.dur;
+  log('Fdl', `Gleis ${B.track} gesperrt (Sperre im Stellwerk eingegeben, Eintrag im Arbeits- und Störungsbuch). Zustimmung zum Arbeitsbeginn erteilt, Ende ca. ${hhmm(B.endAt)}.`, 'ok');
+}
+function bauOpen() {
+  const B = S.bau; if (!B || B.state !== 'endreq') return;
+  edges[B.edge].closed = false; B.state = 'done';
+  log('Fdl', `Sperrung von Gleis ${B.track} aufgehoben, Gleis wieder befahrbar.`, 'ok');
+}
+function laGive(t) {
+  const la = laFor(t); if (!la || t.laAt) return false;
+  if (t.v > 0.1) { note(`Befehl nur an einen stehenden Zug – ${t.nr} zuerst am Signal anhalten.`, 'warn'); return false; }
+  t.laAt = S.t + rnd(60, 100); t.laId = la.id;
+  log('Fdl', `Diktiere Befehl an ${t.nr}: „Langsamfahrstelle zwischen Neudorf und ${la.to}, höchstens 40 km/h.“`); return true;
+}
+function laBefehl(t) {
+  const la = laFor(t); if (!la) { note(`${t.nr} muss nicht über eine Langsamfahrstelle verständigt werden.`, 'warn'); return; }
+  if (t.v > 0.1) { note(`Befehl nur an einen stehenden Zug – ${t.nr} zuerst am Signal anhalten.`, 'warn'); return; }
+  ask(`Schriftlicher Befehl an ${esc(t.nr)}`,
+    `<div class="befehl">Befehl – Zug ${esc(t.nr)} in Neudorf<br>„Auf der Strecke Neudorf – ${esc(la.to)} besteht eine <b>Langsamfahrstelle: höchstens 40 km/h</b> (Gleislagefehler, Lf-Signale aufgestellt).“</div><p>Der Befehl wird über Zugfunk diktiert und vom Tf wiederholt (ca. 1–2 Minuten). Erst danach darf der Zug abfahren.</p>`,
+    'Befehl diktieren', () => laGive(t));
+}
 function zlTick() {
   if (!CFG.zl || S.t < S.zlNext) return; S.zlNext = S.t + 2;
   for (const t of S.trains) {
@@ -998,18 +1161,22 @@ function zlTick() {
     const s = sig[t.nextSig]; if (s.auto || s.ls || s.fault) continue;
     if (S.routes.some(r => r.start === s.id && !r.dropped)) continue;
     const p = t.plan, ini = s.id[0]; let dest = null;
-    if (s.id === 'A') dest = 'N' + p.track;
-    else if (s.id === 'F' || s.id === 'G') dest = 'P' + p.track;
+    if (s.id === 'A' || s.id === 'F' || s.id === 'G') {
+      const pre = s.id === 'A' ? 'N' : 'P', alt = { 1: [2], 2: [1], 3: [4], 4: [3, 5], 5: [4, 3], 6: [5, 4] }[p.track] || [];
+      for (const k of edges['G' + p.track].closed ? alt : [p.track]) if (ROUTES[s.id][pre + k] && setRoute(s.id, pre + k, 'zl')) break;
+      continue;
+    }
     else if (t.state === 'ready' || !p.stop || (p.op && p.trackAct !== p.track && t.stoppedAt.size === 0)) {
       if (ini === 'N') dest = p.to === 'Bergheim' ? 'S4' : p.to === 'Seestadt' && S.line.state === 'out_acc' ? 'SE' : null;
       if (ini === 'P') dest = p.to === 'Altstadt' ? 'S2' : null;
     }
+    if (dest && laFor(t)) continue;
     if (dest && ROUTES[s.id][dest]) setRoute(s.id, dest, 'zl');
   }
 }
 function simStep(dt) {
   S.t += dt;
-  spawnTick(); lineTick(); faultTick(); zlTick();
+  spawnTick(); lineTick(); faultTick(); worksTick(); zlTick();
   refreshOcc();
   for (const s of Object.values(sig)) if (s.zs1Until > S.t && S.trains.some(t => t.nextSig === s.id && t.nextSigDist < 700)) s.zs1Until = Math.max(s.zs1Until, S.t + 5);
   for (const t of S.trains.slice()) trainTick(t, dt);
@@ -1058,7 +1225,7 @@ function sigGeom(s) {
   const head = [base[0] - dx * 11 * u, base[1] - dy * 11 * u];
   return { base, head, rx, ry, dx, dy };
 }
-const COL = { free: '#8b98a3', lock: '#3ddc68', shunt: '#e6c34a', occ: '#ff4b3a', fault: '#e157ff' };
+const COL = { free: '#8b98a3', lock: '#3ddc68', shunt: '#e6c34a', occ: '#ff4b3a', fault: '#e157ff', ov: '#1f7a3d', closed: '#e0782a' };
 function draw() {
   const dpr = window.devicePixelRatio || 1, u = 1 / VS;
   ctx.setTransform(dpr * VS, 0, 0, dpr * VS, 0, 0);
@@ -1085,10 +1252,20 @@ function draw() {
   ctx.lineCap = 'butt';
   for (const e of Object.values(edges)) {
     let col = COL.free;
-    if (e.fault) col = blink ? COL.fault : COL.occ; else if (e.occ.length) col = COL.occ; else if (e.lock) { const lr = S.routes.find(r => r.id === e.lock); col = lr && lr.shunt ? COL.shunt : COL.lock; }
+    if (e.fault) col = blink ? COL.fault : COL.occ; else if (e.occ.length) col = COL.occ; else if (e.lock) { const lr = S.routes.find(r => r.id === e.lock); col = lr && lr.shunt ? COL.shunt : COL.lock; } else if (ovOn(e.id)) col = COL.ov;
     const g0 = gapAt(e, e.a) * u, g1 = gapAt(e, e.b) * u, sc = e.len / e.drawLen;
     ctx.strokeStyle = col; ctx.lineWidth = 4.5 * u;
     poly(subPts(e, g0 * sc, e.len - g1 * sc));
+    if (e.closed) { ctx.strokeStyle = COL.closed; ctx.lineWidth = 9 * u; ctx.setLineDash([5 * u, 7 * u]); poly(subPts(e, g0 * sc + 6, e.len - g1 * sc - 6)); ctx.setLineDash([]);
+      const m = ptAt(e, e.len / 2); ctx.fillStyle = COL.closed; ctx.font = `700 ${11 * u}px "Barlow Condensed",sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('GESPERRT – BAUSTELLE', m[0], m[1] - 12 * u); }
+  }
+  // Langsamfahrstellen
+  for (const la of S.las) {
+    const e = edges[la.edge], m = ptAt(e, e.len * (la.pre ? 0.62 : 0.5)), txt = String(Math.round(la.v * 3.6));
+    ctx.font = `700 ${11 * u}px "Barlow Condensed",sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const bw = 22 * u, bh = 15 * u, bx = m[0] - bw / 2, by = m[1] - 9 * u - bh;
+    ctx.fillStyle = la.pre ? '#ffd23f' : (blink ? '#ffd23f' : '#8a6b10'); ctx.fillRect(bx, by, bw, bh);
+    ctx.fillStyle = '#111'; ctx.fillText(txt, m[0], by + bh / 2 + 0.5 * u);
   }
   // Züge
   if (CFG.show) for (const t of S.trains) {
@@ -1235,6 +1412,8 @@ function renderSel() {
   const box = $('selbox'), sel = S.sel; let h = '';
   if (!sel) {
     h = `<h2>Bereit</h2><div class="sub">Startsignal anklicken (z. B. Einfahrsignal <b>A</b>), dann Zielsignal. Zugnummer anklicken für Zuginfo und Befehle, Weiche anklicken zum Umstellen/Sperren.</div>`;
+    const laT = S.trains.filter(t => laFor(t) && !t.depRec && !t.shunt && t.state !== 'parked');
+    if (laT.length) h += `<div class="sub bad">Befehl Langsamfahrstelle fehlt: ${laT.map(t => `<b>${esc(t.nr)}</b>${t.laAt ? ' (wird diktiert)' : ''}`).join(' · ')}</div>`;
     const nxt = S.trains.filter(t => t.nextSig && aspect(sig[t.nextSig]) !== 'Ks1' && aspect(sig[t.nextSig]) !== 'Ks2' && t.nextSigDist < 3000).slice(0, 4);
     if (nxt.length) h += `<div class="sub">Züge vor Halt zeigenden Signalen: ${nxt.map(t => `<b>${esc(t.nr)}</b> → ${esc(sig[t.nextSig].label)}`).join(' · ')}</div>`;
   } else if (sel.type === 'sig') {
@@ -1261,7 +1440,8 @@ function renderSel() {
     h += '</div>';
   } else if (sel.type === 'edge') {
     const e = edges[sel.id]; const r = e.lock ? S.routes.find(x => x.id === e.lock) : null;
-    h = `<h2>${esc(e.name)}</h2><div class="sub">Länge ${e.len} m · Vmax ${Math.round(e.vbase * 3.6)} km/h</div><dl class="kv"><dt>Zustand</dt><dd>${e.fault ? '<span class="bad">Achszählerstörung (zeigt besetzt)</span>' : e.occ.length ? 'besetzt' : r ? 'in Fahrstraße ' + esc(sig[r.start].label) + ' → ' + esc(destName(r.dest)) : 'frei'}</dd></dl><div class="acts">`;
+    const ov = ovOn(e.id), las = S.las.filter(l => l.edge === e.id);
+    h = `<h2>${esc(e.name)}</h2><div class="sub">Länge ${e.len} m · Vmax ${Math.round(e.vbase * 3.6)} km/h${las.map(l => ` · <b>La ${Math.round(l.v * 3.6)}</b>`).join('')}</div><dl class="kv"><dt>Zustand</dt><dd>${e.closed ? '<span class="bad">gesperrt (Bauarbeiten)</span>' : e.fault ? '<span class="bad">Achszählerstörung (zeigt besetzt)</span>' : e.occ.length ? 'besetzt' : r ? 'in Fahrstraße ' + esc(sig[r.start].label) + ' → ' + esc(destName(r.dest)) : ov ? 'Durchrutschweg hinter Signal ' + esc(sig[ov.dest].label) : 'frei'}</dd></dl><div class="acts">`;
     if (e.fault && !e.azUntil) h += btn('Achszählgrundstellung (AzGrT)', 'az', e.id, 'warn');
     if (e.fault && !e.repairAt) h += btn('Instandhaltung verständigen', 'tech', 'edge|' + e.id);
     if (e.azUntil) h += '<span class="hint">Grundstellung läuft …</span>';
@@ -1270,13 +1450,15 @@ function renderSel() {
     const t = S.trains.find(x => x.id === sel.id);
     if (!t) { S.sel = null; return renderSel(); }
     const p = t.plan, sp = t.spec;
-    const st = { run: t.v > 0.1 ? 'fährt' : 'steht', dwell: 'hält am Bahnsteig', ready: 'abfahrbereit', emerg: 'Zwangsbremsung', halted: 'steht nach Zwangsbremsung' }[t.state];
+    const st = { run: t.v > 0.1 ? (t.shunt ? 'rangiert' : 'fährt') : 'steht', dwell: 'hält am Bahnsteig', ready: 'abfahrbereit', emerg: 'Zwangsbremsung', halted: 'steht nach Zwangsbremsung', parked: 'abgestellt', shuntReq: 'wartet auf Rangierstraße' }[t.state];
+    const laN = laFor(t) && !t.depRec;
     h = `<h2>${esc(t.nr)} <span class="${sp.cls}" style="font-size:15px">${esc(sp.name)}</span></h2><div class="sub">${esc(p.from)} → ${esc(p.to)} · ${sp.len} m · Vmax ${sp.v} km/h</div>
     <dl class="kv"><dt>Plan Neudorf</dt><dd>Gleis ${p.track} · ${p.arr != null ? 'an ' + hhmm(p.arr) : ''} ${p.dep != null ? (p.stop ? 'ab ' : 'durch ') + hhmm(p.dep) : ''}${p.op ? ' (betrieblicher Halt / Überholung)' : ''}</dd>
-    <dt>Zustand</dt><dd>${st}, ${Math.round(t.v * 3.6)} km/h${t.sight ? ' · Fahrt auf Sicht' : ''}${t.befehlAt ? ' · Befehl wird diktiert' : ''}</dd>
+    <dt>Zustand</dt><dd>${st}, ${Math.round(t.v * 3.6)} km/h${t.sight ? ' · Fahrt auf Sicht' : ''}${t.befehlAt ? ' · Befehl wird diktiert' : ''}${t.laAt ? ' · Befehl La wird diktiert' : ''}${t.vst ? ' · mit Verstärkung' : ''}</dd>${laN && !t.laAt ? '<dt>Langsamfahrstelle</dt><dd class="bad">nicht verständigt – Befehl erteilen!</dd>' : ''}
     <dt>Verspätung</dt><dd>${delayMin(t)} min</dd>
     <dt>Nächstes Signal</dt><dd>${t.nextSig ? esc(sig[t.nextSig].label) + ' in ' + Math.round(t.nextSigDist) + ' m – ' + ASP[aspect(sig[t.nextSig])] : '–'}</dd></dl><div class="acts">`;
     h += btn('Befehl 1 erteilen', 'b2', String(t.id), 'warn');
+    if (laN && !t.laAt) h += btn('Befehl Langsamfahrstelle', 'labef', String(t.id), 'warn');
     if (p.to === 'Seestadt' && S.line.state === 'free' && !S.line.offer) h += btn('In Seestadt anbieten', 'offer', p.nr, 'go');
     h += '</div>';
   }
@@ -1294,6 +1476,7 @@ $('selbox').addEventListener('click', ev => {
   if (a === 'crank') { const [id, pos] = g.split('|'); crank(id, pos); }
   if (a === 'az') azgrt(g);
   if (a === 'b2') { const t = S.trains.find(x => x.id === +g); if (t) befehl2(t); }
+  if (a === 'labef') { const t = S.trains.find(x => x.id === +g); if (t) laBefehl(t); }
   if (a === 'offer') { const p = S.plan.find(x => x.nr === g); if (p) offerOut(p); }
   renderSel();
 });
@@ -1301,13 +1484,16 @@ $('selbox').addEventListener('click', ev => {
 /* --- Zugmeldestelle Seestadt --- */
 function renderZm() {
   const L = S.line;
-  const txt = { free: ['frei', '#3ddc68'], out_off: [`angeboten: ${L.p ? L.p.nr : ''} – warte auf Antwort`, '#ffd23f'], out_acc: [`${L.p ? L.p.nr : ''} angenommen – Ausfahrt N1 → Seestadt stellen`, '#3ddc68'], out_run: [`${L.p ? L.p.nr : ''} auf der Strecke nach Seestadt`, '#ff4b3a'], out_done: [`${L.p ? L.p.nr : ''} – warte auf Rückmeldung`, '#ffd23f'], in_acc: [`${L.p ? L.p.nr : ''} angenommen, Abfahrt Seestadt ca. ${L.p ? hhmm(L.p.spawnAt) : ''}`, '#ffd23f'], in_run: [`${L.p ? L.p.nr : ''} kommt aus Seestadt`, '#ff4b3a'], in_arr: [`${L.p ? L.p.nr : ''} angekommen – Rückmeldung geben!`, '#ffd23f'] }[L.state];
+  const txt = { free: ['frei', '#3ddc68'], out_off: [`angeboten: ${L.p ? L.p.nr : ''} – warte auf Antwort`, '#ffd23f'], out_acc: [`${L.p ? L.p.nr : ''} angenommen – Ausfahrt N1 → Seestadt stellen`, '#3ddc68'], out_run: [`${L.p ? L.p.nr : ''} auf der Strecke nach Seestadt${L.abgemeldet ? '' : ' – abmelden!'}`, '#ff4b3a'], out_done: [`${L.p ? L.p.nr : ''} – warte auf Rückmeldung`, '#ffd23f'], in_acc: [`${L.p ? L.p.nr : ''} angenommen, Abfahrt Seestadt ca. ${L.p ? hhmm(L.p.spawnAt) : ''}`, '#ffd23f'], in_run: [`${L.p ? L.p.nr : ''} kommt aus Seestadt`, '#ff4b3a'], in_arr: [`${L.p ? L.p.nr : ''} angekommen – Rückmeldung geben!`, '#ffd23f'] }[L.state];
   let h = `<h3>Strecke Nd – Seestadt <small>eingleisig · Zugmeldeverfahren</small></h3><div class="state"><span class="dot" style="background:${txt[1]}"></span><span>${esc(txt[0])}</span></div>`;
   if (L.offer) h += `<div class="offer"><p><b>Fdl Seestadt:</b> „Wird ${esc(L.offer.nr)} angenommen?“</p><div class="acts" style="margin:0">${btn(`„${L.offer.nr} ja.“`, 'zmyes', '', 'go')}${btn('„Nein, warten Sie.“', 'zmno', '', 'danger')}</div></div>`;
   if (L.state === 'in_arr') h += `<div class="acts">${btn(`Rückmelden: „Zug ${L.p.nr} in Neudorf“`, 'zmrueck', '', 'go')}</div>`;
+  if ((L.state === 'out_run' || L.state === 'out_done') && !L.abgemeldet) h += `<div class="acts">${btn(`Abmelden: „${L.p.nr} ab Neudorf ${hhmm(L.depT)}“`, 'zmab', '', 'go')}</div>`;
   const out = S.plan.find(p => p.to === 'Seestadt' && p.spawned && p.depDelay == null && !p.finished && S.trains.some(t => t.plan === p));
   if (L.state === 'free' && !L.offer && out) h += `<div class="acts">${btn(`${out.nr} in Seestadt anbieten`, 'zmoffer', out.nr, 'go')}</div>`;
   else if (L.state === 'free' && !L.offer) { const nx = S.plan.find(p => p.to === 'Seestadt' && !p.finished && p.depDelay == null); h += `<div class="sub" style="color:var(--mute);font-size:12.5px">Nächster Zug nach Seestadt: ${nx ? esc(nx.nr) + ' ab ' + hhmm(nx.dep) : '–'}</div>`; }
+  const rows = S.zmb.slice(-4);
+  h += `<div class="zmb"><div class="zmbh">Zugmeldebuch <small>Meldung anklicken = eintragen</small></div><table><thead><tr><th>Zug</th><th></th><th>angeb.</th><th>angen.</th><th>abgem.</th><th>rückg.</th></tr></thead><tbody>${rows.length ? rows.map(r => `<tr><td>${esc(r.nr)}</td><td>${r.dir === '→' ? '→ Sst' : '← Sst'}</td>${ZMB_K.map(k => { const ev = r[k]; return `<td>${!ev ? '' : ev.e ? `<span class="${ev.miss ? 'late2' : ''}">${hhmm(ev.t)}</span>` : btn('✎ ' + hhmm(ev.t), 'zmbe', r.nr + '|' + k, 'sm ' + (ev.miss ? 'danger' : 'warn'))}</td>`; }).join('')}</tr>`).join('') : '<tr><td colspan="6" style="color:var(--mute)">noch keine Zugmeldungen</td></tr>'}</tbody></table></div>`;
   if ($('zm').dataset.h !== h) { $('zm').innerHTML = h; $('zm').dataset.h = h; }
 }
 $('zm').addEventListener('click', ev => {
@@ -1315,6 +1501,8 @@ $('zm').addEventListener('click', ev => {
   if (b.dataset.act === 'zmyes') acceptIn(true);
   if (b.dataset.act === 'zmno') acceptIn(false);
   if (b.dataset.act === 'zmrueck') rueckmelden();
+  if (b.dataset.act === 'zmab') abmelden();
+  if (b.dataset.act === 'zmbe') { const [nr, k] = b.dataset.arg.split('|'); zmbEnter(nr, k); }
   if (b.dataset.act === 'zmoffer') { const p = S.plan.find(x => x.nr === b.dataset.arg); if (p) offerOut(p); }
   renderZm();
 });
@@ -1339,7 +1527,7 @@ let logDirty = true;
 function log(src, text, cls = '') { S.log.unshift({ t: S.t, src, text, cls }); if (S.log.length > 120) S.log.pop(); logDirty = true; }
 function note(text, cls = '') { log('Stellwerk', text, cls); }
 function renderLog() { if (!logDirty) return; logDirty = false; $('logBox').innerHTML = S.log.map(m => `<div class="msg ${m.cls}"><time>${hhmm(m.t)}</time><b>${esc(m.src)}:</b> ${esc(m.text)}</div>`).join(''); }
-function score() { const s = S.stats; return Math.round(s.done * 10 + s.punct * 5 + s.shunts * 8 - s.caused * 2 - s.causedG * 0.5 - s.gleis * 3 - s.missed * 30 - s.zw * 4 - s.danger * 150); }
+function score() { const s = S.stats; return Math.round(s.done * 10 + s.punct * 5 + s.shunts * 8 - s.caused * 2 - s.causedG * 0.5 - s.gleis * 3 - s.missed * 30 - s.zw * 4 - s.danger * 150 - s.mbMiss * 3 - s.bauLate * 10 - s.vFail * 20); }
 function renderKpi() {
   const s = S.stats; const pq = s.pax ? Math.round(100 * s.punct / s.pax) : 100;
   $('kpis').innerHTML = `<span>Pünktlichkeit <b>${pq} %</b></span><span>verursachte Verspätung <b>${Math.round(s.caused)} min</b></span><span>Zählwerk <b>${s.zw}</b></span><span>gef. Ereignisse <b style="color:${s.danger ? 'var(--red)' : 'inherit'}">${s.danger}</b></span><span>Punkte <b>${score()}</b></span>`;
@@ -1389,7 +1577,10 @@ function helpHtml(first) {
    <li><b>Einfahrt:</b> Altstadt-Züge kommen am Einfahrsignal <b>A</b> an, Bergheim-Züge am <b>F</b>, Züge aus Seestadt am <b>G</b>. Ausfahrt Richtung Osten über die <b>N</b>-Signale, Richtung Westen über die <b>P</b>-Signale.</li>
    <li><b>Fahrplan:</b> Halten Sie die Plangleise ein. Gleiswechsel kosten Punkte, Reisezüge in Gleis 5 (kein Bahnsteig) fallen aus. Güterzüge mit betrieblichem Halt warten im Überholgleis, bis der schnellere Zug vorbei ist – Sie dürfen sie aber auch früher fahren lassen.</li>
    <li><b>Eingleisige Strecke Seestadt:</b> Zugmeldeverfahren. Ausfahrende Züge müssen Sie in Seestadt <b>anbieten</b>, bevor N1 → Seestadt eingestellt werden kann. Angebotene Züge aus Seestadt nehmen Sie an („ja“) und geben nach der Ankunft die <b>Rückmeldung</b>.</li>
-   <li><b>Rangierfahrten (Neudorf Hbf):</b> Endende RE in Gleis 6 werden in die Abstellanlage (Gleis 21/22) gefahren und später wieder bereitgestellt. Der Triebfahrzeugführer meldet die Rangierfahrt an; Sie stellen eine <b>Rangierstraße</b> (gelb) vom Signal P6 bzw. Ls 21/22. Signale zeigen dann Sh 1, gefahren wird mit max. 25 km/h.</li>
+   <li><b>Durchrutschweg:</b> Hinter dem Zielsignal einer Einfahrt wird ein Durchrutschweg von rund 100 m mit verschlossen (dunkelgrün). Er muss frei sein, sonst lässt sich die Einfahrt nicht einstellen. Er löst sich auf, wenn der Zug 30 s vor dem Signal steht oder weiterfährt – erst dann sind die Weichen darin wieder frei.</li>
+   <li><b>Zugmeldebuch:</b> Jede Zugmeldung mit Seestadt (Angebot, Annahme, Abmeldung, Rückmeldung) tragen Sie ins Zugmeldebuch ein (✎ anklicken). Fehlt ein Eintrag nach 3 Minuten, gibt es einen Mangel. Nach der Ausfahrt nach Seestadt geben <b>Sie</b> die Abmeldung – erst danach meldet Seestadt den Zug zurück.</li>
+   <li><b>Baustellen & Langsamfahrstellen:</b> Der Technisch Berechtigte bittet um die <b>Sperrung eines Gleises</b> – sperren Sie es pünktlich, sobald es frei ist, und heben Sie die Sperre nach Arbeitsende wieder auf. Wird unterwegs eine neue <b>Langsamfahrstelle</b> gemeldet, müssen alle Züge in diese Richtung <b>stehend</b> per schriftlichem Befehl verständigt werden, bevor Sie das Ausfahrsignal stellen. Fährt ein Zug unverständigt hinein, ist das ein gefährliches Ereignis.</li>
+   <li><b>Rangierfahrten (Neudorf Hbf):</b> Endende RE in Gleis 6 werden in die Abstellanlage (Gleis 21/22) gefahren und später wieder bereitgestellt. Der Triebfahrzeugführer meldet die Rangierfahrt an; Sie stellen eine <b>Rangierstraße</b> (gelb) vom Signal P6 bzw. Ls 21/22. Signale zeigen dann Sh 1, gefahren wird mit max. 25 km/h. Vor der Abfahrt des RE 4510 wird eine <b>Verstärkung</b> aus Gleis 22 an den Zug in Gleis 6 gekuppelt – eine Rangierfahrt in das besetzte Gleis. Ohne Verstärkung fährt der Zug überfüllt.</li>
    <li><b>Zuglenkung (optional):</b> stellt Regelfahrstraßen ins Plangleis automatisch, sobald ein Zug sich nähert – Sie greifen bei Abweichungen ein. Zugmeldungen, Rangieren und Störungen bleiben Ihre Aufgabe.</li>
    <li><b>Störungen:</b> Achszähler, Weichen und Signale können ausfallen. Hilfsmittel: Ersatzsignal <b>Zs 1</b>, schriftlicher <b>Befehl 1</b>, <b>AzGrT</b>, Weiche <b>örtlich sichern</b>, Instandhaltung rufen. Hilfshandlungen sind zählpflichtig – und bei Fehlern drohen gefährliche Ereignisse.</li>
    <li><b>Zeit:</b> Leertaste pausiert, Tasten 1–4 wählen 1×/2×/4×/8×.</li>
@@ -1401,7 +1592,7 @@ function showSummary() {
   const s = S.stats, pq = s.pax ? Math.round(100 * s.punct / s.pax) : 100, sc = score();
   const grade = s.danger ? 'Dienstenthebung bis zur Klärung der gefährlichen Ereignisse.' : sc > 280 ? 'Ausgezeichnete Schicht – vorbildliche Betriebsführung.' : sc > 180 ? 'Solide Schicht.' : 'Ausbaufähig – Fahrstraßen früher einstellen und vorausplanen.';
   modalCb = 'info';
-  $('modalCard').innerHTML = `<h2>Schichtende ${hhmm(T_END)}</h2><p style="color:var(--mute)">${esc(OPTS.map(([k, l, v]) => l + ': ' + v.find(x => x[0] === CFG[k])[1]).join(' · '))}</p><p>${grade}</p><div class="sum"><div><b>${sc}</b>Punkte</div><div><b>${pq} %</b>Pünktlichkeit Reisezüge</div><div><b>${s.done}</b>Züge abgewickelt</div><div><b>${Math.round(s.caused)} min</b>verursachte Verspätung</div><div><b>${s.zw}</b>Zählwerk</div><div><b>${s.gleis}</b>Gleiswechsel</div><div><b>${s.missed}</b>ausgefallene Halte</div><div><b>${s.danger}</b>gefährliche Ereignisse</div>${CFG.shunt ? `<div><b>${s.shunts}</b>Rangierfahrten</div>` : ''}</div><div class="acts">${btn('Neue Schicht', 'again', '', 'go')}</div>`;
+  $('modalCard').innerHTML = `<h2>Schichtende ${hhmm(T_END)}</h2><p style="color:var(--mute)">${esc(OPTS.map(([k, l, v]) => l + ': ' + v.find(x => x[0] === CFG[k])[1]).join(' · '))}</p><p>${grade}</p><div class="sum"><div><b>${sc}</b>Punkte</div><div><b>${pq} %</b>Pünktlichkeit Reisezüge</div><div><b>${s.done}</b>Züge abgewickelt</div><div><b>${Math.round(s.caused)} min</b>verursachte Verspätung</div><div><b>${s.zw}</b>Zählwerk</div><div><b>${s.gleis}</b>Gleiswechsel</div><div><b>${s.missed}</b>ausgefallene Halte</div><div><b>${s.danger}</b>gefährliche Ereignisse</div>${CFG.shunt ? `<div><b>${s.shunts}</b>Rangierfahrten</div>` : ''}<div><b>${s.mbMiss}</b>Zugmeldebuch-Mängel</div>${CFG.works ? `<div><b>${s.bauLate}</b>verspätete Gleissperrung</div>` : ''}${CFG.big && CFG.shunt ? `<div><b>${s.vFail}</b>Verstärkung ausgefallen</div>` : ''}</div><div class="acts">${btn('Neue Schicht', 'again', '', 'go')}</div>`;
   $('modal').hidden = false;
 }
 
@@ -1428,7 +1619,30 @@ function renderRq() {
   if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; }
 }
 $('rq').addEventListener('click', ev => { const b = ev.target.closest('[data-act=rqroute]'); if (!b) return; const [st, d] = b.dataset.arg.split('|'); setRoute(st, d); renderRq(); });
-function renderAll() { if (!uiHold) { renderSel(); renderZm(); renderRq(); } renderFp(); renderLog(); renderKpi(); }
+function renderBau() {
+  const el = $('bau'); el.hidden = !CFG.works;
+  if (!CFG.works) return;
+  const B = S.bau; let h = '<h3>Baustellen & Langsamfahrstellen <small>Betra · La</small></h3>';
+  if (B) {
+    const tx = { plan: `Gleis ${B.track}: Sperrung geplant ${hhmm(B.start)}–${hhmm(B.start + B.dur)}`, req: `Gleis ${B.track}: Technisch Berechtigter erbittet Sperrung ab ${hhmm(B.start)}`, closed: `Gleis ${B.track} gesperrt – Bauarbeiten bis ca. ${hhmm(B.endAt)}`, endreq: `Gleis ${B.track}: Arbeiten beendet, Sperre aufheben`, done: `Gleis ${B.track}: Bauarbeiten abgeschlossen` }[B.state];
+    h += `<div class="state"><span class="dot" style="background:${B.state === 'closed' ? COL.closed : B.state === 'req' || B.state === 'endreq' ? '#ffd23f' : '#3ddc68'}"></span><span>${esc(tx)}</span></div>`;
+    if (B.state === 'req') { const e = edges[B.edge], busy = e.occ.length || e.lock || ovOn(e.id); h += `<div class="acts">${btn(`Gleis ${B.track} sperren`, 'bauzu', '', 'warn', !!busy)}${busy ? '<span class="hint">Gleis noch belegt / in Fahrstraße</span>' : ''}</div>`; }
+    if (B.state === 'endreq') h += `<div class="acts">${btn(`Sperre Gleis ${B.track} aufheben`, 'bauauf', '', 'go')}</div>`;
+  }
+  for (const la of S.las) {
+    h += `<div class="state"><span class="dot" style="background:#ffd23f"></span><span>${la.pre ? esc(la.text) : `La 40 Strecke Neudorf → ${esc(la.to)} (Befehl!) bis ca. ${hhmm(la.until)}`}</span></div>`;
+    if (!la.pre) { const ts = S.trains.filter(t => laFor(t) === la && !t.depRec && !t.shunt && t.state !== 'parked'); if (ts.length) h += `<div class="acts">${ts.map(t => t.laAt ? `<span class="hint">${esc(t.nr)}: Befehl wird diktiert</span>` : btn(`Befehl an ${t.nr}`, 'labef', String(t.id), 'warn', t.v > 0.1)).join('')}</div>`; }
+  }
+  if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; }
+}
+$('bau').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-act]'); if (!b) return; audioInit();
+  if (b.dataset.act === 'bauzu') bauClose();
+  if (b.dataset.act === 'bauauf') bauOpen();
+  if (b.dataset.act === 'labef') { const t = S.trains.find(x => x.id === +b.dataset.arg); if (t) laBefehl(t); }
+  renderBau();
+});
+function renderAll() { if (!uiHold) { renderSel(); renderZm(); renderRq(); renderBau(); } renderFp(); renderLog(); renderKpi(); }
 let lastT = performance.now(), uiAcc = 0;
 function frame(now) {
   const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
@@ -1442,7 +1656,7 @@ function frame(now) {
 buildWorld(CFG.big); buildTT(CFG); reset(); resize(); renderAll();
 showSettings();
 requestAnimationFrame(frame);
-window.NdGame = { get S() { return S; }, CFG, startGame, nodes, setRoute, simStep, sig, sw, edges, ROUTES, aspect, offerOut, acceptIn, rueckmelden };
+window.NdGame = { get S() { return S; }, CFG, startGame, nodes, setRoute, simStep, sig, sw, edges, ROUTES, aspect, offerOut, acceptIn, rueckmelden, abmelden, zmbEnter, laGive, laFor, bauClose, bauOpen };
 }
 </script>
 </body>
